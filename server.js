@@ -398,7 +398,45 @@ const order = {
       });
     }
 
+    try {
+      const { data: defaultShop, error: shopLookupError } = await supabase
+        .from("rationsetu_business_shops").select("id").eq("is_active", true)
+        .order("shop_number", { ascending: true }).limit(1).maybeSingle();
+      if (!shopLookupError && defaultShop?.id) {
+        const { error: linkError } = await supabase.from("rationsetu_business_order_links")
+          .upsert({ order_id: data.id, shop_id: defaultShop.id }, { onConflict: "order_id" });
+        if (linkError) console.error("Business order link skipped:", linkError.message);
+      } else if (shopLookupError) console.error("Business shop lookup skipped:", shopLookupError.message);
+    } catch (linkError) { console.error("Business order link skipped:", linkError.message); }
+
     const customer_order_token = makeCustomerOrderToken(data.id);
+
+    let businessLedgerSaved = null;
+    if (status === "Delivered" && previousOrder.status !== "Delivered") {
+      try {
+        const { data: link, error: linkError } = await supabase.from("rationsetu_business_order_links")
+          .select("shop_id").eq("order_id", data.id).maybeSingle();
+        if (linkError) throw linkError;
+        let shopId = link?.shop_id || null;
+        if (!shopId) {
+          const { data: firstShop, error: firstShopError } = await supabase.from("rationsetu_business_shops")
+            .select("id").eq("is_active", true).order("shop_number", { ascending: true }).limit(1).maybeSingle();
+          if (firstShopError) throw firstShopError;
+          shopId = firstShop?.id || null;
+        }
+        if (shopId) {
+          const rows = [];
+          const goods = Number(data.item_subtotal || 0), delivery = Number(data.delivery_charge || 0);
+          if (goods > 0) rows.push({shop_id:shopId,entry_type:"shop_sale",gross_amount:goods,shopkeeper_amount:Number((goods*.97).toFixed(2)),platform_amount:Number((goods*.03).toFixed(2)),delivery_person_amount:0,delivery_platform_amount:0,source_order_id:data.id,note:"Automatic ledger for delivered order"});
+          if (delivery > 0) rows.push({shop_id:shopId,entry_type:"delivery",gross_amount:delivery,shopkeeper_amount:0,platform_amount:0,delivery_person_amount:Number((delivery*.90).toFixed(2)),delivery_platform_amount:Number((delivery*.10).toFixed(2)),source_order_id:data.id,note:"Automatic delivery split for delivered order"});
+          if (rows.length) {
+            const {error: ledgerError}=await supabase.from("rationsetu_business_entries").upsert(rows,{onConflict:"source_order_id,entry_type",ignoreDuplicates:true});
+            if(ledgerError) throw ledgerError;
+          }
+          businessLedgerSaved = true;
+        } else businessLedgerSaved = false;
+      } catch(ledgerError) { businessLedgerSaved=false; console.error("Automatic business ledger failed:",ledgerError.message); }
+    }
 
     const { error: historyError } = await supabase
       .from("order_status_history")
@@ -681,6 +719,11 @@ app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
       });
     }
 
+    const { data: previousOrder, error: previousOrderError } = await supabase
+      .from("orders").select("*").eq("id", req.params.id).maybeSingle();
+    if (previousOrderError) return res.status(500).json({ success: false, message: previousOrderError.message });
+    if (!previousOrder) return res.status(404).json({ success: false, message: "Order not found" });
+
     const { data, error } = await supabase
       .from("orders")
       .update({ status })
@@ -711,7 +754,8 @@ app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
     res.json({
       success: true,
       order: data,
-      history_saved: !historyError
+      history_saved: !historyError,
+      business_ledger_saved: businessLedgerSaved
     });
   } catch (error) {
     res.status(500).json({
@@ -1488,31 +1532,54 @@ app.post("/api/presence/heartbeat", (req, res) => {
 
 app.get("/api/admin/business/summary", requireAdmin, async (req, res) => {
   try {
-    const { data: shops, error: shopsError } = await supabase
-      .from("rationsetu_business_shops")
-      .select("*")
-      .order("shop_number", { ascending: true });
-    if (shopsError) throw shopsError;
+    const [{data:shops,error:shopsError},{data:entries,error:entriesError},{data:settlements,error:settlementsError},{data:orderLinks,error:linksError}]=await Promise.all([
+      supabase.from("rationsetu_business_shops").select("*").order("shop_number",{ascending:true}),
+      supabase.from("rationsetu_business_entries").select("*").order("entry_date",{ascending:false}),
+      supabase.from("rationsetu_business_settlements").select("*").order("entry_date",{ascending:false}),
+      supabase.from("rationsetu_business_order_links").select("*")
+    ]);
+    if(shopsError)throw shopsError;if(entriesError)throw entriesError;if(settlementsError)throw settlementsError;if(linksError)throw linksError;
+    const shopTotals={};
+    for(const shop of shops||[])shopTotals[shop.id]={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
+    const totals={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
+    for(const e of entries||[]){const b=shopTotals[e.shop_id];if(!b)continue;if(e.entry_type==="delivery"){b.deliveryGross+=Number(e.gross_amount||0);b.deliveryPerson+=Number(e.delivery_person_amount||0);b.deliveryPlatform+=Number(e.delivery_platform_amount||0);}else{b.shopGross+=Number(e.gross_amount||0);b.shopkeeper+=Number(e.shopkeeper_amount||0);b.platform+=Number(e.platform_amount||0);}}
+    for(const p of settlements||[])if(shopTotals[p.shop_id])shopTotals[p.shop_id].platformPaid+=Number(p.amount||0);
+    for(const b of Object.values(shopTotals)){b.platformOutstanding=Math.max(0,Number((b.platform-b.platformPaid).toFixed(2)));for(const k of Object.keys(totals))totals[k]+=b[k];}
+    totals.platformOutstanding=Math.max(0,Number((totals.platform-totals.platformPaid).toFixed(2)));
+    return res.json({success:true,shops:shops||[],entries:entries||[],settlements:settlements||[],orderLinks:orderLinks||[],totals,shopTotals,activeCount:(shops||[]).filter(s=>s.is_active).length,inactiveCount:(shops||[]).filter(s=>!s.is_active).length});
+  }catch(error){return res.status(500).json({success:false,message:error.message});}
+});
 
-    const { data: entries, error: entriesError } = await supabase
-      .from("rationsetu_business_entries")
-      .select("*")
-      .order("entry_date", { ascending: false });
-    if (entriesError) throw entriesError;
+// Unlimited shop creation; next shop number is generated from the current maximum.
+app.post("/api/admin/business/shops", requireAdmin, async (req,res)=>{
+  try{
+    const name=String(req.body?.name||"").trim().slice(0,120),address=String(req.body?.address||"").trim().slice(0,300);
+    if(!name)return res.status(400).json({success:false,message:"दुकान का नाम जरूरी है।"});
+    const {data:last,error:lastError}=await supabase.from("rationsetu_business_shops").select("shop_number").order("shop_number",{ascending:false}).limit(1).maybeSingle();
+    if(lastError)throw lastError;
+    const shop_number=Number(last?.shop_number||0)+1;
+    const {data,error}=await supabase.from("rationsetu_business_shops").insert({shop_number,name,address,is_active:true}).select().single();
+    if(error)throw error;return res.status(201).json({success:true,shop:data});
+  }catch(error){return res.status(500).json({success:false,message:error.message});}
+});
 
-    const totals = (entries || []).reduce((sum, entry) => {
-      sum.gross += Number(entry.gross_amount || 0);
-      sum.shopkeeper += Number(entry.shopkeeper_amount || 0);
-      sum.platform += Number(entry.platform_amount || 0);
-      sum.deliveryPerson += Number(entry.delivery_person_amount || 0);
-      sum.deliveryPlatform += Number(entry.delivery_platform_amount || 0);
-      return sum;
-    }, { gross: 0, shopkeeper: 0, platform: 0, deliveryPerson: 0, deliveryPlatform: 0 });
+app.patch("/api/admin/business/orders/:id/shop", requireAdmin, async(req,res)=>{
+  try{
+    const shop_id=String(req.body?.shop_id||"").trim();if(!shop_id)return res.status(400).json({success:false,message:"दुकान चुनना जरूरी है।"});
+    const {data:shop,error:shopError}=await supabase.from("rationsetu_business_shops").select("id,is_active").eq("id",shop_id).maybeSingle();
+    if(shopError)throw shopError;if(!shop||!shop.is_active)return res.status(400).json({success:false,message:"सक्रिय दुकान चुनें।"});
+    const {data,error}=await supabase.from("rationsetu_business_order_links").upsert({order_id:req.params.id,shop_id},{onConflict:"order_id"}).select().single();
+    if(error)throw error;return res.json({success:true,link:data});
+  }catch(error){return res.status(500).json({success:false,message:error.message});}
+});
 
-    return res.json({ success: true, shops: shops || [], entries: entries || [], totals });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
-  }
+app.post("/api/admin/business/settlements", requireAdmin, async(req,res)=>{
+  try{
+    const shop_id=String(req.body?.shop_id||"").trim(),amount=Number(req.body?.amount),note=String(req.body?.note||"").trim().slice(0,500);
+    if(!shop_id||!Number.isFinite(amount)||amount<=0)return res.status(400).json({success:false,message:"दुकान और सही भुगतान राशि जरूरी है।"});
+    const {data,error}=await supabase.from("rationsetu_business_settlements").insert({shop_id,amount,note}).select().single();
+    if(error)throw error;return res.status(201).json({success:true,settlement:data});
+  }catch(error){return res.status(500).json({success:false,message:error.message});}
 });
 
 app.get("/api/admin/business/rates", requireAdmin, async (req, res) => {
@@ -1584,22 +1651,17 @@ app.post("/api/admin/business/entries", requireAdmin, async (req, res) => {
   }
 });
 
-app.patch("/api/admin/business/shops/:id", requireAdmin, async (req, res) => {
-  try {
-    const name = String(req.body?.name || "").trim().slice(0, 120);
-    const address = String(req.body?.address || "").trim().slice(0, 300);
-    if (!name) return res.status(400).json({ success: false, message: "दुकान का नाम जरूरी है।" });
-    const { data, error } = await supabase
-      .from("rationsetu_business_shops")
-      .update({ name, address })
-      .eq("id", req.params.id)
-      .select()
-      .single();
-    if (error) throw error;
-    return res.json({ success: true, shop: data });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
-  }
+app.patch("/api/admin/business/shops/:id", requireAdmin, async(req,res)=>{
+  try{
+    const updates={};
+    if(req.body?.name!==undefined){updates.name=String(req.body.name||"").trim().slice(0,120);if(!updates.name)return res.status(400).json({success:false,message:"दुकान का नाम जरूरी है।"});}
+    if(req.body?.address!==undefined)updates.address=String(req.body.address||"").trim().slice(0,300);
+    if(req.body?.is_active!==undefined){if(typeof req.body.is_active!=="boolean")return res.status(400).json({success:false,message:"is_active must be true or false"});updates.is_active=req.body.is_active;}
+    if(!Object.keys(updates).length)return res.status(400).json({success:false,message:"कोई बदलाव नहीं दिया गया।"});
+    updates.updated_at=new Date().toISOString();
+    const {data,error}=await supabase.from("rationsetu_business_shops").update(updates).eq("id",req.params.id).select().single();
+    if(error)throw error;return res.json({success:true,shop:data});
+  }catch(error){return res.status(500).json({success:false,message:error.message});}
 });
 
 // ================= START SERVER =================

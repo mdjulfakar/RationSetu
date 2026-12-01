@@ -522,6 +522,11 @@ export default function App() {
   const [adminId, setAdminId] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [adminToken, setAdminToken] = useState('');
+  const [businessData, setBusinessData] = useState({shops: [], entries: [], orderLinks: [], totals: {}, shopTotals: {}, activeCount: 0, inactiveCount: 0});
+  const [newBusinessShopName, setNewBusinessShopName] = useState('');
+  const [newBusinessShopAddress, setNewBusinessShopAddress] = useState('');
+  const [businessPaymentDrafts, setBusinessPaymentDrafts] = useState({});
+  const [businessLoading, setBusinessLoading] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
@@ -1673,6 +1678,65 @@ if (
       }
     }
 
+    async function loadBusinessSummary(token = adminToken) {
+      if (!token) return;
+      setBusinessLoading(true);
+      try {
+        const result = await apiRequest('/api/admin/business/summary', {}, token);
+        if (!result.success) throw new Error(result.message || 'हिसाब लोड नहीं हुआ।');
+        setBusinessData({
+          shops: Array.isArray(result.shops) ? result.shops : [],
+          entries: Array.isArray(result.entries) ? result.entries : [],
+          orderLinks: Array.isArray(result.orderLinks) ? result.orderLinks : [],
+          totals: result.totals || {}, shopTotals: result.shopTotals || {},
+          activeCount: Number(result.activeCount || 0), inactiveCount: Number(result.inactiveCount || 0),
+        });
+      } catch (error) {
+        Alert.alert(language === 'en' ? 'Business accounting' : 'दुकान और हिसाब', error.message);
+      } finally { setBusinessLoading(false); }
+    }
+    async function openBusinessPanel() { setScreen('businessPanel'); await loadBusinessSummary(); }
+    async function addBusinessShop() {
+      if (!newBusinessShopName.trim()) { Alert.alert(language === 'en' ? 'Shop name required' : 'दुकान का नाम जरूरी है'); return; }
+      setBusinessLoading(true);
+      try {
+        await apiRequest('/api/admin/business/shops', {method:'POST', body:JSON.stringify({name:newBusinessShopName.trim(),address:newBusinessShopAddress.trim()})}, adminToken);
+        setNewBusinessShopName(''); setNewBusinessShopAddress('');
+        await loadBusinessSummary();
+        Alert.alert(language === 'en' ? 'Success' : 'सफल', language === 'en' ? 'Shop added.' : 'नई दुकान जुड़ गई।');
+      } catch(error) { Alert.alert(language === 'en' ? 'Could not add shop' : 'दुकान नहीं जुड़ी', error.message); }
+      finally { setBusinessLoading(false); }
+    }
+    async function toggleBusinessShop(shop) {
+      setBusinessLoading(true);
+      try {
+        await apiRequest(`/api/admin/business/shops/${encodeURIComponent(shop.id)}`, {method:'PATCH',body:JSON.stringify({name:shop.name,address:shop.address||'',is_active:!shop.is_active})}, adminToken);
+        await loadBusinessSummary();
+      } catch(error) { Alert.alert(language === 'en' ? 'Shop update failed' : 'दुकान अपडेट नहीं हुई', error.message); }
+      finally { setBusinessLoading(false); }
+    }
+    async function recordBusinessPayment(shop) {
+      const amount=Number(businessPaymentDrafts[shop.id]||0);
+      if(!Number.isFinite(amount)||amount<=0){Alert.alert(language==='en'?'Enter valid amount':'सही भुगतान राशि भरें।');return;}
+      setBusinessLoading(true);
+      try {
+        await apiRequest('/api/admin/business/settlements',{method:'POST',body:JSON.stringify({shop_id:shop.id,amount,note:'Shop commission payment received'})},adminToken);
+        setBusinessPaymentDrafts(prev=>({...prev,[shop.id]:''}));
+        await loadBusinessSummary();
+        Alert.alert(language==='en'?'Payment saved':'भुगतान सेव हो गया।');
+      } catch(error) { Alert.alert(language==='en'?'Payment not saved':'भुगतान सेव नहीं हुआ',error.message); }
+      finally { setBusinessLoading(false); }
+    }
+    async function assignOrderToBusinessShop(orderId, shopId) {
+      setBusinessLoading(true);
+      try {
+        await apiRequest(`/api/admin/business/orders/${encodeURIComponent(orderId)}/shop`,{method:'PATCH',body:JSON.stringify({shop_id:shopId})},adminToken);
+        await loadBusinessSummary();
+        Alert.alert(language==='en'?'Shop assigned':'ऑर्डर दुकान से जोड़ दिया गया।');
+      } catch(error) { Alert.alert(language==='en'?'Assignment failed':'दुकान नहीं जुड़ी',error.message); }
+      finally { setBusinessLoading(false); }
+    }
+
     async function updateOrderStatus(orderId, status) {
       if (loading) return;
 
@@ -1698,7 +1762,14 @@ if (
             ),
           }));
 
-          Alert.alert(t('success'), t('orderUpdated'));
+          if (status === 'Delivered' && result.business_ledger_saved === false) {
+            Alert.alert(
+              language === 'en' ? 'Order delivered; accounts not saved' : 'ऑर्डर डिलीवर हुआ, हिसाब सेव नहीं हुआ',
+              language === 'en' ? 'Check that the Supabase business migration has been applied and an active shop exists.' : 'Supabase की दुकान/हिसाब वाली SQL migration लागू करें और कम से कम एक दुकान चालू रखें।',
+            );
+          } else {
+            Alert.alert(t('success'), t('orderUpdated'));
+          }
         }
       } catch (error) {
         Alert.alert(t('updateFailed'), error.message);
@@ -2711,6 +2782,67 @@ return (
   </ScrollView>
 )}
 
+{screen === 'businessPanel' && (
+  <ScrollView style={styles.body}>
+    <Text style={styles.title}>{language === 'en' ? 'Shop Management & Full Accounts' : 'दुकान मैनेजमेंट और पूरा हिसाब-किताब'}</Text>
+    <View style={styles.card}>
+      <Text style={styles.item}>{language==='en'?'Total shops':'कुल दुकानें'}: {businessData.shops.length}</Text>
+      <Text>{language==='en'?'Active':'चालू'}: {businessData.activeCount} | {language==='en'?'Inactive':'बंद'}: {businessData.inactiveCount}</Text>
+      <Text>{language==='en'?'Shop sales':'कुल दुकान बिक्री'}: {money(businessData.totals.shopGross)}</Text>
+      <Text>{language==='en'?'Shopkeepers 97%':'दुकानदार 97%'}: {money(businessData.totals.shopkeeper)}</Text>
+      <Text>{language==='en'?'BILJEO commission 3%':'BILJEO कमीशन 3%'}: {money(businessData.totals.platform)}</Text>
+      <Text>{language==='en'?'Received from shops':'दुकानों से प्राप्त'}: {money(businessData.totals.platformPaid)}</Text>
+      <Text style={styles.statusText}>{language==='en'?'Outstanding':'दुकानों से बाकी'}: {money(businessData.totals.platformOutstanding)}</Text>
+      <Text>{language==='en'?'Delivery charges':'कुल डिलीवरी चार्ज'}: {money(businessData.totals.deliveryGross)}</Text>
+      <Text>{language==='en'?'Delivery persons 90%':'डिलीवरी बॉय 90%'}: {money(businessData.totals.deliveryPerson)}</Text>
+      <Text>{language==='en'?'BILJEO delivery 10%':'BILJEO डिलीवरी 10%'}: {money(businessData.totals.deliveryPlatform)}</Text>
+    </View>
+    <Text style={styles.title}>{language==='en'?'Add a new shop':'नई दुकान जोड़ें'}</Text>
+    {field(newBusinessShopName,setNewBusinessShopName,language==='en'?'Shop name':'दुकान का नाम')}
+    {field(newBusinessShopAddress,setNewBusinessShopAddress,language==='en'?'Shop address':'दुकान का पता')}
+    {button(language==='en'?'Add shop':'नई दुकान जोड़ें',addBusinessShop,true,businessLoading)}
+    {button(language==='en'?'Refresh accounts':'हिसाब रिफ्रेश करें',()=>loadBusinessSummary(),false,businessLoading)}
+    <Text style={styles.title}>{language==='en'?'All shops and separate accounts':'सभी दुकानें और अलग-अलग हिसाब'}</Text>
+    {businessData.shops.map(shop=>{
+      const totals=businessData.shopTotals[shop.id]||{};
+      return <View style={styles.card} key={shop.id}>
+        <Text style={styles.item}>{shop.shop_number}. {shop.name}</Text>
+        <Text>{shop.address||'-'}</Text>
+        <Text>{language==='en'?'Status':'स्थिति'}: {shop.is_active?(language==='en'?'Active':'चालू'):(language==='en'?'Inactive':'बंद')}</Text>
+        <Text>{language==='en'?'Sales':'कुल बिक्री'}: {money(totals.shopGross)}</Text>
+        <Text>{language==='en'?'Shopkeeper 97%':'दुकानदार 97%'}: {money(totals.shopkeeper)}</Text>
+        <Text>BILJEO 3%: {money(totals.platform)}</Text>
+        <Text>{language==='en'?'Paid':'जमा'}: {money(totals.platformPaid)}</Text>
+        <Text style={styles.statusText}>{language==='en'?'Outstanding':'बाकी'}: {money(totals.platformOutstanding)}</Text>
+        <Text>{language==='en'?'Delivery charges':'डिलीवरी चार्ज'}: {money(totals.deliveryGross)}</Text>
+        <Text>{language==='en'?'Delivery person 90%':'डिलीवरी बॉय 90%'}: {money(totals.deliveryPerson)}</Text>
+        <Text>{language==='en'?'BILJEO delivery 10%':'BILJEO डिलीवरी 10%'}: {money(totals.deliveryPlatform)}</Text>
+        {button(shop.is_active?(language==='en'?'Deactivate':'दुकान बंद करें'):(language==='en'?'Activate':'दुकान चालू करें'),()=>toggleBusinessShop(shop),false,businessLoading)}
+        <Text style={styles.editLabel}>{language==='en'?'Record commission payment received':'कमीशन भुगतान जमा करें'}</Text>
+        <TextInput value={String(businessPaymentDrafts[shop.id]||'')} onChangeText={value=>setBusinessPaymentDrafts(prev=>({...prev,[shop.id]:value}))} placeholder={language==='en'?'Amount received ₹':'प्राप्त राशि ₹'} keyboardType="decimal-pad" style={styles.input}/>
+        {button(language==='en'?'Save payment':'भुगतान जमा करें',()=>recordBusinessPayment(shop),false,businessLoading)}
+      </View>;
+    })}
+    <Text style={styles.title}>{language==='en'?'Assign orders to shops':'ऑर्डर को दुकान से जोड़ें'}</Text>
+    {data.orders.filter(order=>!['Delivered','Cancelled'].includes(order.status)).map(order=>{
+      const link=businessData.orderLinks.find(item=>String(item.order_id)===String(order.id));
+      return <View style={styles.card} key={`business-order-${order.id}`}>
+        <Text style={styles.item}>#{order.id} · {order.customer||'-'}</Text>
+        <Text>{language==='en'?'Current shop':'अभी जुड़ी दुकान'}: {businessData.shops.find(shop=>shop.id===link?.shop_id)?.name||(language==='en'?'Not assigned':'नहीं जुड़ी')}</Text>
+        <Text style={styles.muted}>{language==='en'?'Select a shop:':'दुकान चुनें:'}</Text>
+        <View style={styles.actionRow}>{businessData.shops.filter(shop=>shop.is_active).map(shop=>button(shop.name,()=>assignOrderToBusinessShop(order.id,shop.id),false,businessLoading))}</View>
+      </View>;
+    })}
+    <Text style={styles.title}>{language==='en'?'Recent account entries':'हाल के हिसाब की एंट्री'}</Text>
+    {businessData.entries.slice(0,30).map(entry=><View style={styles.card} key={entry.id}>
+      <Text style={styles.item}>{entry.entry_type==='delivery'?(language==='en'?'Delivery':'डिलीवरी'):(language==='en'?'Shop sale':'दुकान बिक्री')} · {money(entry.gross_amount)}</Text>
+      <Text>{language==='en'?'Date':'तारीख'}: {entry.entry_date?new Date(entry.entry_date).toLocaleString():'-'}</Text>
+      {entry.entry_type==='delivery'?<Text>{language==='en'?'Delivery person':'डिलीवरी बॉय'}: {money(entry.delivery_person_amount)} | BILJEO: {money(entry.delivery_platform_amount)}</Text>:<Text>{language==='en'?'Shopkeeper':'दुकानदार'}: {money(entry.shopkeeper_amount)} | BILJEO: {money(entry.platform_amount)}</Text>}
+    </View>)}
+    {button(language==='en'?'Back to Admin Panel':'एडमिन पैनल पर वापस जाएँ',()=>setScreen('admin'),true)}
+  </ScrollView>
+)}
+
 {screen === 'admin' && (
   <ScrollView style={styles.body}>
     <Text style={styles.title}>{t('adminPanel')}</Text>
@@ -2722,6 +2854,7 @@ return (
     </View>
 
     {button(t('refreshOrders'), () => loadAdminOrders(), true, loading)}
+    {button(language === 'en' ? 'Shop Management & Full Accounts' : 'दुकान मैनेजमेंट और पूरा हिसाब-किताब', openBusinessPanel, true, businessLoading)}
 
     <Text style={styles.title}>{t('adminOrders')}</Text>
 
