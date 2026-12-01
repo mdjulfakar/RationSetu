@@ -848,14 +848,24 @@ function changeQuantity(id, difference) {
       : null);
     if (duplicateAddress) {
       setSelectedAddressId(duplicateAddress.id);
+      const addressList = savedAddresses.some(item => String(item.id) === String(duplicateAddress.id))
+        ? savedAddresses
+        : [...savedAddresses, {
+            id: 'home',
+            label: language === 'en' ? 'Home' : 'घर',
+            address: profileAddress.trim(),
+            pinCode: profilePinCode.trim(),
+          }];
       const existingProfile = {
         name: profileName.trim(),
         phone: profilePhone.replace(/\D/g, ''),
         address: profileAddress.trim(),
         pinCode: profilePinCode.trim(),
-        addresses: savedAddresses,
+        addresses: addressList,
         selectedAddressId: duplicateAddress.id,
       };
+      setSavedAddresses(addressList);
+      setSelectedAddressId(duplicateAddress.id);
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(existingProfile));
       setDeliveryAddress('');
       setUseAlternateAddress(false);
@@ -2287,14 +2297,16 @@ return (
         <Text style={styles.title}>
           {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
         </Text>
-        <TouchableOpacity
-          style={[styles.row, {justifyContent: 'space-between'}]}
-          onPress={() => setScreen('settings')}>
-          <Text style={styles.item}>⚙️ {language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text>
-          <Text style={{color: '#b42318', fontWeight: 'bold'}}>
-            {language === 'en' ? 'Logout' : 'लॉगआउट'}
-          </Text>
-        </TouchableOpacity>
+        <View style={[styles.row, {justifyContent: 'space-between'}]}>
+          <TouchableOpacity onPress={() => setScreen('settings')}>
+            <Text style={styles.item}>⚙️ {language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={logoutCustomer}>
+            <Text style={{color: '#b42318', fontWeight: 'bold'}}>
+              {language === 'en' ? 'Logout' : 'लॉगआउट'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     )}
 
