@@ -181,11 +181,15 @@ button.gray{background:#667085}
 <div id="accountSummary" class="muted">लोड होने की प्रतीक्षा…</div>
 <div id="accountOrders"></div>
 <hr>
-<h3>दुकान को भुगतान दर्ज करें (इस ब्राउज़र में)</h3>
-<label>दुकान</label><input id="paymentShop" placeholder="दुकान का नाम">
+<h3>दुकानवार बकाया</h3>
+<div id="shopAccounts"><p class="muted">दुकानवार हिसाब लोड हो रहा है…</p></div>
+<hr>
+<h3>दुकान को भुगतान दर्ज करें (Supabase सर्वर पर)</h3>
+<label>दुकान</label><select id="paymentShop"><option value="">दुकान चुनें</option></select>
 <label>भुगतान राशि (₹)</label><input id="paymentAmount" type="number" min="0.01" step="0.01">
 <label>भुगतान नोट / रेफरेंस</label><input id="paymentNote" placeholder="जैसे UPI / Cash">
 <button id="savePayment">भुगतान दर्ज करें</button>
+<h3>भुगतान इतिहास</h3>
 <div id="paymentsList" class="muted"></div>
 <div class="msg" id="accountsMsg"></div>
 </div></section>
@@ -911,16 +915,15 @@ $('refreshOffers').onclick=loadOffers;
 
 /* WEB ADMIN: SERVER-BACKED SHOP MANAGEMENT + ACCOUNTING */
 const SHOP_KEY='rs_web_admin_shops_v1';
-const PAYMENT_KEY='rs_web_admin_payments_v1';
 const readLocal=(key)=>{try{return JSON.parse(localStorage.getItem(key)||'[]')}catch{return []}};
-const writeLocal=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
 let serverShops=[];
+let accountingOrders=[];
+let accountingPayments=[];
 async function loadShops(){
  $('shopsMsg').textContent='सर्वर से दुकान सूची लोड हो रही है…';
  try{
   let d=await api('/api/admin/shops',{headers:headers()});
   serverShops=d.shops||[];
-  // पुराने ब्राउज़र में रखी सूची को पहली बार सर्वर पर स्थानांतरित करें।
   const legacy=readLocal(SHOP_KEY);
   if(serverShops.length===0 && legacy.length){
    for(const s of legacy){
@@ -962,11 +965,12 @@ $('addShopBtn').onclick=async()=>{
 $('refreshShops').onclick=loadShops;
 
 function orderItemSubtotal(o){
+ if(Number.isFinite(Number(o.item_subtotal)) && o.item_subtotal!==null && o.item_subtotal!==undefined) return Number(o.item_subtotal);
  if(!Array.isArray(o.items))return null;
  let sum=0,found=false;
  for(const it of o.items){
   if(!it||typeof it!=='object')continue;
-  const qty=Number(it.quantity??it.qty??1);
+  const qty=Number(it.qty??it.quantity??1);
   const unit=Number(it.price??it.unit_price??it.product_price);
   const line=Number(it.total_price??it.subtotal);
   if(Number.isFinite(line)&&line>=0){sum+=line;found=true;}
@@ -974,41 +978,94 @@ function orderItemSubtotal(o){
  }
  return found?sum:null;
 }
+const money2=n=>'₹'+Number(n||0).toFixed(2);
+function shopName(id){const s=serverShops.find(x=>String(x.id)===String(id));return s?s.name:'दुकान नहीं चुनी';}
 async function loadAccounts(){
- $('accountsMsg').textContent='ऑर्डर हिसाब लोड हो रहा है…';
+ $('accountsMsg').textContent='सर्वर से ऑर्डर, दुकान और भुगतान लोड हो रहे हैं…';
  try{
-  const d=await api('/api/admin/orders',{headers:headers()});
-  const orders=d.orders||[];
-  const delivered=orders.filter(o=>String(o.status||'').toLowerCase()==='delivered');
-  const cancelled=orders.filter(o=>String(o.status||'').toLowerCase()==='cancelled');
-  const sums=delivered.map(orderItemSubtotal).filter(v=>v!==null);
-  const productSales=sums.reduce((a,b)=>a+b,0);
-  const known=sums.length,commission=productSales*.03;
+  const [od,sd,pd]=await Promise.all([
+   api('/api/admin/orders',{headers:headers()}),
+   api('/api/admin/shops',{headers:headers()}),
+   api('/api/admin/shop-payments',{headers:headers()})
+  ]);
+  accountingOrders=od.orders||[];
+  serverShops=sd.shops||[];
+  accountingPayments=pd.payments||[];
+  const delivered=accountingOrders.filter(o=>String(o.status||'').toLowerCase()==='delivered');
+  const cancelled=accountingOrders.filter(o=>String(o.status||'').toLowerCase()==='cancelled');
+  const assigned=delivered.filter(o=>o.shop_id);
+  const unassigned=delivered.filter(o=>!o.shop_id);
+  const productSales=assigned.reduce((sum,o)=>sum+(orderItemSubtotal(o)||0),0);
+  const knownAssigned=assigned.filter(o=>orderItemSubtotal(o)!==null).length;
+  const productShare=productSales*.03;
+  const deliveryShare=delivered.reduce((sum,o)=>sum+Math.max(0,Number(o.delivery_charge)||0)*.10,0);
   $('accountSummary').innerHTML=`
-   <p><b>कुल ऑर्डर:</b> ${orders.length}</p>
+   <p><b>कुल ऑर्डर:</b> ${accountingOrders.length}</p>
    <p><b>Delivered:</b> ${delivered.length} | <b>Cancelled:</b> ${cancelled.length}</p>
-   <p><b>जिन Delivered ऑर्डर में item-wise रकम मिली:</b> ${known}</p>
-   <p><b>उनकी उत्पाद बिक्री:</b> ₹${productSales.toFixed(2)}</p>
-   <p><b>3% प्लेटफॉर्म हिस्सा (केवल ऊपर की ज्ञात बिक्री पर):</b> ₹${commission.toFixed(2)}</p>
-   <p class="muted">जिन ऑर्डर में item-wise मूल्य उपलब्ध नहीं, वे गणना में शामिल नहीं हैं। Delivery share, दुकानवार बकाया और cancellation/refund adjustment का सत्यापित डेटा अभी उपलब्ध नहीं है।</p>`;
-  $('accountOrders').innerHTML=delivered.map(o=>{
-   const v=orderItemSubtotal(o);
-   return `<article class="order"><b>ऑर्डर #${esc(o.id)}</b><p>${esc(o.customer_name||'')} — ${esc(o.status)}</p><p>उत्पाद रकम: ${v===null?'item-wise रकम उपलब्ध नहीं':'₹'+v.toFixed(2)}</p></article>`;
-  }).join('')||'<p class="muted">Delivered ऑर्डर नहीं मिले।</p>';
+   <p><b>दुकान से जुड़े Delivered ऑर्डर:</b> ${assigned.length} | <b>दुकान चुनना बाकी:</b> ${unassigned.length}</p>
+   <p><b>जुड़े ऑर्डर की उत्पाद बिक्री:</b> ${money2(productSales)}</p>
+   <p><b>दुकानों से देय 3% हिस्सा:</b> ${money2(productShare)}</p>
+   <p><b>डिलीवरी चार्ज पर प्लेटफॉर्म का 10% हिस्सा:</b> ${money2(deliveryShare)}</p>
+   <p><b>कुल ज्ञात प्लेटफॉर्म हिस्सा:</b> ${money2(productShare+deliveryShare)}</p>
+   <p class="muted">Cancelled ऑर्डर पर कोई हिस्सा नहीं जोड़ा गया। दुकानवार बकाया में केवल Delivered और दुकान से जुड़े ऑर्डर शामिल हैं। जिन ऑर्डर में दुकान नहीं चुनी गई, उन्हें नीचे जोड़ें।</p>`;
+  renderShopAccounts();
+  renderAccountOrders(delivered);
   renderPayments();
-  $('accountsMsg').textContent='हिसाब लोड हो गया। यह मौजूदा ऑर्डर डेटा पर आधारित आंशिक रिपोर्ट है।';
+  $('accountsMsg').textContent='सर्वर से हिसाब लोड हो गया।';
  }catch(e){$('accountsMsg').textContent='हिसाब लोड नहीं हुआ: '+e.message;}
 }
-function renderPayments(){
- const p=readLocal(PAYMENT_KEY);
- $('paymentsList').innerHTML=p.length?p.map(x=>`<p>${esc(x.shop)} — ₹${Number(x.amount).toFixed(2)} — ${esc(x.note||'')} <span class="muted">${esc(new Date(x.date).toLocaleString())}</span></p>`).join(''):'अभी कोई भुगतान प्रविष्टि नहीं।';
+function renderShopAccounts(){
+ $('shopAccounts').innerHTML=serverShops.length?serverShops.map(s=>{
+  const orders=accountingOrders.filter(o=>String(o.status||'').toLowerCase()==='delivered'&&String(o.shop_id)===String(s.id));
+  const sales=orders.reduce((sum,o)=>sum+(orderItemSubtotal(o)||0),0);
+  const due=sales*.03;
+  const paid=accountingPayments.filter(p=>String(p.shop_id)===String(s.id)).reduce((sum,p)=>sum+Number(p.amount||0),0);
+  const balance=due-paid;
+  return `<article class="order"><b>${esc(s.name)}</b>
+   <p>Delivered ऑर्डर: ${orders.length}</p>
+   <p>उत्पाद बिक्री: ${money2(sales)}</p>
+   <p>RationSetu का 3%: ${money2(due)}</p>
+   <p>दुकान से दर्ज भुगतान: ${money2(paid)}</p>
+   <p><b>${balance>=0?'बाकी देना है':'अग्रिम जमा'}: ${money2(Math.abs(balance))}</b></p>
+  </article>`;
+ }).join(''):'<p class="muted">पहले दुकान मैनेजमेंट में दुकान जोड़ें।</p>';
+ const opts='<option value="">दुकान चुनें</option>'+serverShops.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+ $('paymentShop').innerHTML=opts;
 }
-$('savePayment').onclick=()=>{
- const shop=$('paymentShop').value.trim(),amount=Number($('paymentAmount').value);
- if(!shop||!Number.isFinite(amount)||amount<=0){$('accountsMsg').textContent='दुकान और सही भुगतान राशि भरें।';return;}
- const p=readLocal(PAYMENT_KEY);p.unshift({shop,amount,note:$('paymentNote').value.trim(),date:new Date().toISOString()});writeLocal(PAYMENT_KEY,p);
- $('paymentAmount').value='';$('paymentNote').value='';renderPayments();
- $('accountsMsg').textContent='भुगतान इस ब्राउज़र में दर्ज हुआ है, सर्वर पर नहीं।';
+function renderAccountOrders(delivered){
+ $('accountOrders').innerHTML=delivered.length?delivered.map(o=>{
+  const value=orderItemSubtotal(o);
+  const opts='<option value="">दुकान चुनें</option>'+serverShops.map(s=>`<option value="${esc(s.id)}" ${String(o.shop_id)===String(s.id)?'selected':''}>${esc(s.name)}</option>`).join('');
+  return `<article class="order"><b>ऑर्डर #${esc(o.id)} — ${esc(o.customer_name||'')}</b>
+   <p>उत्पाद रकम: ${value===null?'मूल्य उपलब्ध नहीं':money2(value)}</p>
+   <p>दुकान: ${esc(o.shop_id?shopName(o.shop_id):'अभी नहीं जोड़ी गई')}</p>
+   <div class="row"><select id="orderShop-${esc(o.id)}">${opts}</select>
+   <button onclick="assignOrderShop('${encodeURIComponent(o.id)}')">दुकान से जोड़ें</button></div>
+  </article>`;
+ }).join(''):'<p class="muted">Delivered ऑर्डर नहीं मिले।</p>';
+}
+window.assignOrderShop=async encodedId=>{
+ const id=decodeURIComponent(encodedId),shop_id=$('orderShop-'+id).value;
+ if(!shop_id){$('accountsMsg').textContent='पहले दुकान चुनें।';return;}
+ try{
+  await api('/api/admin/orders/'+encodeURIComponent(id)+'/shop',{method:'PATCH',headers:headers(),body:JSON.stringify({shop_id})});
+  await loadAccounts();
+ }catch(e){$('accountsMsg').textContent='ऑर्डर दुकान से नहीं जुड़ा: '+e.message;}
+};
+function renderPayments(){
+ $('paymentsList').innerHTML=accountingPayments.length?accountingPayments.map(p=>`<p>${esc(shopName(p.shop_id))} — ${money2(p.amount)} — ${esc(p.note||'')} <span class="muted">${esc(new Date(p.paid_at).toLocaleString())}</span></p>`).join(''):'अभी कोई भुगतान प्रविष्टि नहीं।';
+}
+$('savePayment').onclick=async()=>{
+ const shop_id=$('paymentShop').value,amount=Number($('paymentAmount').value),note=$('paymentNote').value.trim();
+ if(!shop_id||!Number.isFinite(amount)||amount<=0){$('accountsMsg').textContent='दुकान और सही भुगतान राशि भरें।';return;}
+ $('savePayment').disabled=true;
+ try{
+  await api('/api/admin/shop-payments',{method:'POST',headers:headers(),body:JSON.stringify({shop_id,amount,note})});
+  $('paymentAmount').value='';$('paymentNote').value='';
+  await loadAccounts();
+  $('accountsMsg').textContent='भुगतान Supabase सर्वर पर दर्ज हो गया।';
+ }catch(e){$('accountsMsg').textContent='भुगतान दर्ज नहीं हुआ: '+e.message;}
+ finally{$('savePayment').disabled=false;}
 };
 $('refreshAccounts').onclick=loadAccounts;
 
