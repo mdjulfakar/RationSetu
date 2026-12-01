@@ -2332,14 +2332,13 @@ return (
           {language === 'en' ? 'Choose the address to use for the next order.' : 'अगले ऑर्डर के लिए अपना सेव किया हुआ पता चुनें।'}
         </Text>
         {savedAddresses.map(item => (
-          <TouchableOpacity
-            key={item.id}
-            style={[styles.card, selectedAddressId === item.id && styles.selectedLanguage]}
-            onPress={() => selectSavedAddress(item.id)}>
-            <Text style={styles.item}>{item.label || (language === 'en' ? 'Saved address' : 'सेव पता')}</Text>
-            <Text>{item.address}</Text>
-            <Text style={styles.muted}>PIN: {item.pinCode || profilePinCode || '-'}</Text>
-            {selectedAddressId === item.id ? <Text style={styles.statusText}>✓ {language === 'en' ? 'Selected' : 'चुना गया'}</Text> : null}
+          <View key={item.id} style={[styles.card, selectedAddressId === item.id && styles.selectedLanguage]}>
+            <TouchableOpacity onPress={() => selectSavedAddress(item.id)}>
+              <Text style={styles.item}>{item.label || (language === 'en' ? 'Saved address' : 'सेव पता')}</Text>
+              <Text>{item.address}</Text>
+              <Text style={styles.muted}>PIN: {item.pinCode || profilePinCode || '-'}</Text>
+              {selectedAddressId === item.id ? <Text style={styles.statusText}>✓ {language === 'en' ? 'Selected' : 'चुना गया'}</Text> : null}
+            </TouchableOpacity>
             {button(language === 'en' ? 'Save GPS for this address' : 'इस पते की GPS लोकेशन सेव करें', async () => {
               try {
                 const cleanPhone = profilePhone.replace(/\D/g, '');
@@ -2354,7 +2353,7 @@ return (
                 Alert.alert(language === 'en' ? 'Location Error' : 'लोकेशन की समस्या', error.message);
               }
             })}
-          </TouchableOpacity>
+          </View>
         ))}
         <Text style={styles.editLabel}>{language === 'en' ? 'Add another address' : 'एक और पता जोड़ें'}</Text>
         <TextInput
