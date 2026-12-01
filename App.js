@@ -432,6 +432,7 @@ export default function App() {
 
   const [cart, setCart] = useState({});
   const [cartLoaded, setCartLoaded] = useState(false);
+  const [dataLoaded, setDataLoaded] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -641,9 +642,13 @@ export default function App() {
               : previous.orders,
           }));
         }
+        if (active) setDataLoaded(true);
       } catch (error) {
         console.log('Local storage read error:', error);
-        if (active) setCartLoaded(true);
+        if (active) {
+          setCartLoaded(true);
+          setDataLoaded(true);
+        }
       }
 
       try {
@@ -667,10 +672,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!dataLoaded) return;
     AsyncStorage.setItem(KEY, JSON.stringify(data)).catch(error =>
       console.log('Storage save error:', error),
     );
-  }, [data]);
+  }, [data, dataLoaded]);
 
   useEffect(() => {
     AsyncStorage.setItem(LANGUAGE_KEY, language).catch(error =>
@@ -1262,9 +1268,13 @@ function changeQuantity(id, difference) {
 const cleanPhone = customerPhone.replace(/\D/g, '');
 const cleanAddress = customerAddress.trim().toLowerCase().replace(/\s+/g, ' ');
 const addressLocationKey =
+  `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}:${customerPin}`;
+const legacyAddressLocationKey =
   `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
 
-const savedLocationText = await AsyncStorage.getItem(addressLocationKey);
+const savedLocationText =
+  (await AsyncStorage.getItem(addressLocationKey)) ||
+  (await AsyncStorage.getItem(legacyAddressLocationKey));
 let savedLocation = null;
 
 if (savedLocationText) {
@@ -1326,15 +1336,15 @@ if (
             result.order.customer_order_token,
         });
 
-        setData(previous => ({
-          ...previous,
+        const nextData = {
+          ...data,
           orders: [
             savedOrder,
-            ...previous.orders.filter(
-              order => order.id !== savedOrder.id,
-            ),
+            ...data.orders.filter(order => order.id !== savedOrder.id),
           ],
-        }));
+        };
+        await AsyncStorage.setItem(KEY, JSON.stringify(nextData));
+        setData(nextData);
 
         setCart({});
         await AsyncStorage.setItem(CART_KEY, JSON.stringify({}));
@@ -2553,9 +2563,14 @@ return (
               try {
                 const cleanPhone = profilePhone.replace(/\D/g, '');
                 const cleanAddress = item.address.trim().toLowerCase().replace(/\s+/g, ' ');
-                const locationKey = `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
-                const existingLocation = await AsyncStorage.getItem(locationKey);
+                const cleanPin = String(item.pinCode || profilePinCode || '').replace(/\D/g, '');
+                const locationKey = `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}:${cleanPin}`;
+                const legacyLocationKey = `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
+                const existingLocation = (await AsyncStorage.getItem(locationKey)) || (await AsyncStorage.getItem(legacyLocationKey));
                 if (existingLocation) {
+                  if (!(await AsyncStorage.getItem(locationKey))) {
+                    await AsyncStorage.setItem(locationKey, existingLocation);
+                  }
                   Alert.alert(language === 'en' ? 'Already Saved' : 'पहले से सेव है', language === 'en' ? 'GPS for this address is already saved and will be reused.' : 'इस पते की GPS पहले से सेव है और आगे उसी का इस्तेमाल होगा।');
                   return;
                 }

@@ -712,7 +712,7 @@ app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
     }
 
     let businessLedgerSaved = null;
-    if (status === "Delivered" && previousOrder.status !== "Delivered") {
+    if (status === "Delivered" && previousOrder.status !== "Delivered" && previousOrder.status !== "Cancelled") {
       try {
         const { data: link, error: linkError } = await supabase.from("rationsetu_business_order_links")
           .select("shop_id").eq("order_id", data.id).maybeSingle();
