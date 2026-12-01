@@ -443,6 +443,7 @@ export default function App() {
   const [profilePinCode, setProfilePinCode] = useState('');
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [deliveryPinCode, setDeliveryPinCode] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [useAlternateAddress, setUseAlternateAddress] = useState(false);
 
@@ -829,8 +830,12 @@ function changeQuantity(id, difference) {
       id: 'addr-' + Date.now(),
       label: language === 'en' ? 'Other address' : 'दूसरा पता',
       address: cleanAddress,
-      pinCode: profilePinCode.trim(),
+      pinCode: deliveryPinCode.replace(/\D/g, '').slice(0, 6),
     };
+    if (!/^[0-9]{6}$/.test(nextAddress.pinCode)) {
+      Alert.alert(t('pinRequired'), language === 'en' ? 'Enter a 6-digit PIN for this address.' : 'इस पते का 6 अंकों का PIN भरें।');
+      return;
+    }
     const nextAddresses = [...savedAddresses, nextAddress];
     setSavedAddresses(nextAddresses);
     setSelectedAddressId(nextAddress.id);
@@ -2358,6 +2363,14 @@ return (
           placeholder={language === 'en' ? 'Enter full alternate address' : 'दूसरा पूरा पता लिखें'}
           multiline
           style={[styles.input, styles.multilineInput]}
+        />
+        <TextInput
+          value={deliveryPinCode}
+          onChangeText={value => setDeliveryPinCode(value.replace(/\D/g, '').slice(0, 6))}
+          placeholder={language === 'en' ? '6-digit PIN for this address' : 'इस पते का 6 अंकों का PIN'}
+          keyboardType="number-pad"
+          maxLength={6}
+          style={styles.input}
         />
         {button(language === 'en' ? 'Save this address' : 'यह पता सेव करें', saveAdditionalAddress)}
 
