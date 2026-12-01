@@ -819,7 +819,6 @@ function changeQuantity(id, difference) {
     });
   }
 
-  async function saveCustomerProfile() {
   async function saveAdditionalAddress() {
     const cleanAddress = deliveryAddress.trim();
     if (!cleanAddress) {
@@ -886,29 +885,42 @@ function changeQuantity(id, difference) {
     if (!profileAddress.trim()) {
       Alert.alert(t('addressIncomplete'), t('fillAddress'));
       return;
-    }       const profile = {
-        name: profileName.trim(),
-        phone: cleanPhone,
-        address: profileAddress.trim(),
-        pinCode: profilePinCode.trim(),
-      };
-        addresses: savedAddresses.length ? savedAddresses : [{ id: 'home', label: 'घर', address: profileAddress.trim(), pinCode: profilePinCode.trim() }],
-        selectedAddressId: selectedAddressId || 'home',
+    }
 
-      try {
-        await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-        setName(profile.name);
-        setPhone(profile.phone);
-        setAddress(profile.address);
-        setPinCode(profile.pinCode);
-        const nextAddresses = profile.addresses || [{ id: 'home', label: 'घर', address: profile.address, pinCode: profile.pinCode || '' }];
-        setSavedAddresses(nextAddresses);
-        setSelectedAddressId(profile.selectedAddressId || nextAddresses[0]?.id || '');
-        Alert.alert(t('success'), t('profileSaved'));
-      } catch (error) {
-        Alert.alert(t('updateFailed'), error.message);
-      }
-    }    async function getCustomerLocation() {
+    const nextAddresses = savedAddresses.length
+      ? savedAddresses
+      : [{
+          id: 'home',
+          label: language === 'en' ? 'Home' : 'घर',
+          address: profileAddress.trim(),
+          pinCode: profilePinCode.trim(),
+        }];
+    const nextSelectedAddressId =
+      selectedAddressId || nextAddresses[0]?.id || 'home';
+    const profile = {
+      name: profileName.trim(),
+      phone: cleanPhone,
+      address: profileAddress.trim(),
+      pinCode: profilePinCode.trim(),
+      addresses: nextAddresses,
+      selectedAddressId: nextSelectedAddressId,
+    };
+
+    try {
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      setName(profile.name);
+      setPhone(profile.phone);
+      setAddress(profile.address);
+      setPinCode(profile.pinCode);
+      setSavedAddresses(nextAddresses);
+      setSelectedAddressId(nextSelectedAddressId);
+      Alert.alert(t('success'), t('profileSaved'));
+    } catch (error) {
+      Alert.alert(t('updateFailed'), error.message);
+    }
+  }
+
+    async function getCustomerLocation() {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (permission.status !== 'granted') {
         throw new Error(
