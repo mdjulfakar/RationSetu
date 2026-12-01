@@ -998,9 +998,9 @@ async function loadBusinessPanel() {
       (fromDate || toDate ? 'रिपोर्ट अवधि: ' + esc(fromDate || 'शुरू से') + ' से ' + esc(toDate || 'आज तक') + '<br>' : 'रिपोर्ट अवधि: सभी रिकॉर्ड<br>') +
       'कुल दर्ज राशि: ₹' + totals.gross.toFixed(2) + '<br>' +
       'दुकान मालिकों का हिस्सा (97%): ₹' + totals.shopkeeper.toFixed(2) + '<br>' +
-      'RationSetu दुकान बिक्री हिस्सा (3%): ₹' + totals.platform.toFixed(2) + '<br>' +
+      'BILJEO दुकान बिक्री हिस्सा (3%): ₹' + totals.platform.toFixed(2) + '<br>' +
       'डिलीवरी बॉय हिस्सा (90%): ₹' + totals.deliveryPerson.toFixed(2) + '<br>' +
-      'RationSetu डिलीवरी हिस्सा (10%): ₹' + totals.deliveryPlatform.toFixed(2) + '<br>' +
+      'BILJEO डिलीवरी हिस्सा (10%): ₹' + totals.deliveryPlatform.toFixed(2) + '<br>' +
       'कुल रिकॉर्ड: ' + entriesInRange.length;
     $('businessShops').innerHTML = businessShopCache.map(shop => {
       const entries = entriesInRange.filter(item => String(item.shop_id) === String(shop.id));
@@ -1012,8 +1012,8 @@ async function loadBusinessPanel() {
       return '<article class="product"><div class="product-info">' +
         '<b>' + esc(shop.name) + '</b><p>' + esc(shop.address || 'पता सेट नहीं') + '</p>' +
         '<p>इस अवधि में दर्ज कुल हिसाब: ₹' + gross.toFixed(2) + '</p>' +
-        '<p>दुकान मालिक 97%: ₹' + shopkeeper.toFixed(2) + ' | RationSetu 3%: ₹' + shopPlatform.toFixed(2) + '</p>' +
-        '<p>डिलीवरी बॉय 90%: ₹' + deliveryPerson.toFixed(2) + ' | RationSetu 10%: ₹' + deliveryPlatform.toFixed(2) + '</p>' +
+        '<p>दुकान मालिक 97%: ₹' + shopkeeper.toFixed(2) + ' | BILJEO 3%: ₹' + shopPlatform.toFixed(2) + '</p>' +
+        '<p>डिलीवरी बॉय 90%: ₹' + deliveryPerson.toFixed(2) + ' | BILJEO 10%: ₹' + deliveryPlatform.toFixed(2) + '</p>' +
         '<p class="muted">अलग हिसाब रिकॉर्ड: ' + entries.length + '</p>' +
         '<div class="row"><input id="businessShopName' + esc(shop.id) + '" value="' + esc(shop.name) + '" aria-label="दुकान का नाम">' +
         '<input id="businessShopAddress' + esc(shop.id) + '" value="' + esc(shop.address || '') + '" placeholder="दुकान का पता">' +
