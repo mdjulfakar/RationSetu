@@ -2549,8 +2549,6 @@ return (
               : 'BILJEO ग्राहकों को घर पर सामान मंगाने की सुविधा देता है।'}
           </Text>
         </View>
-        {button(language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ', () => setScreen('profile'), true)}
-        {button(language === 'en' ? 'Back to Home' : 'होम पर वापस जाएँ', () => setScreen('home'))}
         {button(language === 'en' ? 'Logout' : 'लॉगआउट', logoutCustomer, true)}
         {button(language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ', () => setScreen('profile'))}
       </ScrollView>
