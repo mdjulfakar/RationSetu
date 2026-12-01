@@ -2323,53 +2323,47 @@ return (
           />
         )}
 
-        <View style={styles.dividerLine} />
+        {button(
+          language === 'en' ? 'Open Settings' : 'सेटिंग्स खोलें',
+          () => setScreen('settings'),
+        )}
 
+        {button(
+          language === 'en' ? 'Back to Home' : 'होम पर वापस जाएँ',
+          () => setScreen('home'),
+          true,
+        )}
+      </ScrollView>
+    )}
+
+
+    {screen === 'settings' && (
+      <ScrollView style={styles.body}>
         <Text style={styles.title}>
           {language === 'en' ? 'Settings' : 'सेटिंग्स'}
         </Text>
-
-        <Text style={styles.item}>
-          {t('language')} / Language
-        </Text>
+        <Text style={styles.item}>{t('language')} / Language</Text>
         <Text style={styles.muted}>{t('chooseLanguage')}</Text>
-
         <TouchableOpacity
           onPress={() => {
             setLanguage('hi');
-            AsyncStorage.setItem(LANGUAGE_KEY, 'hi').catch(error =>
-              console.log('Language save error:', error),
-            );
+            AsyncStorage.setItem(LANGUAGE_KEY, 'hi').catch(error => console.log('Language save error:', error));
             Alert.alert('भाषा', translations.hi.savedLanguage);
           }}
-          style={[
-            styles.languageOption,
-            language === 'hi' && styles.selectedLanguage,
-          ]}>
+          style={[styles.languageOption, language === 'hi' && styles.selectedLanguage]}>
           <Text style={styles.languageText}>हिन्दी</Text>
-          <Text style={styles.languageMark}>
-            {language === 'hi' ? '✓' : ''}
-          </Text>
+          <Text style={styles.languageMark}>{language === 'hi' ? '✓' : ''}</Text>
         </TouchableOpacity>
-
         <TouchableOpacity
           onPress={() => {
             setLanguage('en');
-            AsyncStorage.setItem(LANGUAGE_KEY, 'en').catch(error =>
-              console.log('Language save error:', error),
-            );
+            AsyncStorage.setItem(LANGUAGE_KEY, 'en').catch(error => console.log('Language save error:', error));
             Alert.alert('Language', translations.en.savedLanguage);
           }}
-          style={[
-            styles.languageOption,
-            language === 'en' && styles.selectedLanguage,
-          ]}>
+          style={[styles.languageOption, language === 'en' && styles.selectedLanguage]}>
           <Text style={styles.languageText}>English</Text>
-          <Text style={styles.languageMark}>
-            {language === 'en' ? '✓' : ''}
-          </Text>
+          <Text style={styles.languageMark}>{language === 'en' ? '✓' : ''}</Text>
         </TouchableOpacity>
-
         <View style={styles.supportBox}>
           <Text style={styles.supportTitle}>{t('helpSupport')}</Text>
           {button(t('contactWhatsApp'), openWhatsApp, true)}
@@ -2377,23 +2371,16 @@ return (
           {button(t('emailSupport'), openSupportEmail)}
           <Text style={styles.supportDetail}>{SUPPORT_EMAIL}</Text>
         </View>
-
         <View style={styles.card}>
-          <Text style={styles.item}>
-            {language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में'}
-          </Text>
+          <Text style={styles.item}>{language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में'}</Text>
           <Text style={styles.muted}>
             {language === 'en'
               ? 'BILJEO helps customers order grocery items for home delivery.'
               : 'BILJEO ग्राहकों को घर पर सामान मंगाने की सुविधा देता है।'}
           </Text>
         </View>
-
-        {button(
-          language === 'en' ? 'Back to Home' : 'होम पर वापस जाएँ',
-          () => setScreen('home'),
-          true,
-        )}
+        {button(language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ', () => setScreen('profile'), true)}
+        {button(language === 'en' ? 'Back to Home' : 'होम पर वापस जाएँ', () => setScreen('home'))}
       </ScrollView>
     )}
 
