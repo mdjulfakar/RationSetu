@@ -836,6 +836,27 @@ function changeQuantity(id, difference) {
       Alert.alert(t('pinRequired'), language === 'en' ? 'Enter a 6-digit PIN for this address.' : 'इस पते का 6 अंकों का PIN भरें।');
       return;
     }
+    const normalizedAddress = cleanAddress.toLowerCase().replace(/\s+/g, ' ');
+    const duplicateAddress = savedAddresses.find(item =>
+      item.address.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
+      String(item.pinCode || '') === nextAddress.pinCode
+    );
+    if (duplicateAddress) {
+      setSelectedAddressId(duplicateAddress.id);
+      const existingProfile = {
+        name: profileName.trim(),
+        phone: profilePhone.replace(/\D/g, ''),
+        address: profileAddress.trim(),
+        pinCode: profilePinCode.trim(),
+        addresses: savedAddresses,
+        selectedAddressId: duplicateAddress.id,
+      };
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(existingProfile));
+      setDeliveryAddress('');
+      setUseAlternateAddress(false);
+      Alert.alert(t('success'), language === 'en' ? 'This address is already saved. It has been selected.' : 'यह पता पहले से सेव है। उसी पते को चुन लिया गया है।');
+      return;
+    }
     const nextAddresses = [...savedAddresses, nextAddress];
     setSavedAddresses(nextAddresses);
     setSelectedAddressId(nextAddress.id);
@@ -2285,15 +2306,18 @@ return (
         return;
       }
 
-      const location = await getCustomerLocation();
-
       const homeLocationKey =
         `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
-
-      await AsyncStorage.setItem(
-        homeLocationKey,
-        JSON.stringify(location),
-      );
+      const existingLocation = await AsyncStorage.getItem(homeLocationKey);
+      if (existingLocation) {
+        Alert.alert(
+          language === 'en' ? 'Already Saved' : 'पहले से सेव है',
+          language === 'en' ? 'GPS for this address is already saved and will be reused.' : 'इस पते की GPS पहले से सेव है और आगे उसी का इस्तेमाल होगा।',
+        );
+        return;
+      }
+      const location = await getCustomerLocation();
+      await AsyncStorage.setItem(homeLocationKey, JSON.stringify(location));
 
       Alert.alert(
         language === 'en' ? 'Location Saved' : 'लोकेशन सेव हो गई',
@@ -2336,11 +2360,14 @@ return (
               try {
                 const cleanPhone = profilePhone.replace(/\D/g, '');
                 const cleanAddress = item.address.trim().toLowerCase().replace(/\s+/g, ' ');
+                const locationKey = `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
+                const existingLocation = await AsyncStorage.getItem(locationKey);
+                if (existingLocation) {
+                  Alert.alert(language === 'en' ? 'Already Saved' : 'पहले से सेव है', language === 'en' ? 'GPS for this address is already saved and will be reused.' : 'इस पते की GPS पहले से सेव है और आगे उसी का इस्तेमाल होगा।');
+                  return;
+                }
                 const location = await getCustomerLocation();
-                await AsyncStorage.setItem(
-                  `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`,
-                  JSON.stringify(location),
-                );
+                await AsyncStorage.setItem(locationKey, JSON.stringify(location));
                 Alert.alert(language === 'en' ? 'Location Saved' : 'लोकेशन सेव हो गई', item.label || item.address);
               } catch (error) {
                 Alert.alert(language === 'en' ? 'Location Error' : 'लोकेशन की समस्या', error.message);
