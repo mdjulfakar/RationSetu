@@ -1349,6 +1349,62 @@ if (useAlternateAddress) {
       );
     }
 
+
+    useEffect(() => {
+      if (screen !== 'myorders') return undefined;
+      let active = true;
+      let refreshing = false;
+      const refreshAllCustomerOrders = async () => {
+        if (refreshing) return;
+        refreshing = true;
+        try {
+          const currentOrders = data.orders.filter(order => order.customerOrderToken);
+          const updates = await Promise.all(currentOrders.map(async order => {
+            try {
+              const result = await apiRequest(
+                `/api/orders/${encodeURIComponent(order.id)}/status`,
+                {},
+                order.customerOrderToken,
+              );
+              return result.success && result.order
+                ? {
+                    id: order.id,
+                    update: normalizeOrder({
+                      ...result.order,
+                      customer_order_token: result.order.customer_order_token || order.customerOrderToken,
+                      history: result.history || [],
+                    }),
+                  }
+                : null;
+            } catch (error) {
+              console.log('Live order status refresh error:', error.message);
+              return null;
+            }
+          }));
+          if (active) {
+            const validUpdates = updates.filter(Boolean);
+            if (validUpdates.length) {
+              setData(previous => ({
+                ...previous,
+                orders: previous.orders.map(order => {
+                  const found = validUpdates.find(item => item.id === order.id);
+                  return found ? { ...order, ...found.update } : order;
+                }),
+              }));
+            }
+          }
+        } finally {
+          refreshing = false;
+        }
+      };
+      refreshAllCustomerOrders();
+      const interval = setInterval(refreshAllCustomerOrders, 15000);
+      return () => {
+        active = false;
+        clearInterval(interval);
+      };
+    }, [screen, data.orders]);
+
     async function refreshCustomerOrder(order) {
       if (!order.customerOrderToken) {
         Alert.alert(
