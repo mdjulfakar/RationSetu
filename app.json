@@ -8,7 +8,7 @@
     "icon": "./assets/RationSetu_App_Icon.png",
     "android": {
       "package": "in.rationsetu.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/RationSetu_App_Icon.png",
         "backgroundColor": "#FFFFFF"
