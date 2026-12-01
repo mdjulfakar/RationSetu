@@ -1,30 +1,41 @@
-
 {
   "expo": {
-    "name": "RationSetu",
+    "name": "BILJEO",
     "slug": "rationsetu",
-    "version": "2.0.0",
+    "version": "3.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/RationSetu_App_Icon.png",
     "android": {
       "package": "in.rationsetu.app",
-      "versionCode": 2,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/RationSetu_App_Icon.png",
         "backgroundColor": "#FFFFFF"
-      }
+      },
+      "permissions": [
+        "RECORD_AUDIO"
+      ]
     },
     "plugins": [
       [
         "expo-image-picker",
         {
-          "photosPermission": "RationSetu को राशन के सामान की फोटो चुनने की अनुमति दें।",
+          "photosPermission": "BILJEO को राशन के सामान की फोटो चुनने की अनुमति दें।",
           "cameraPermission": false,
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "BILJEO को सामान खोजने के लिए माइक्रोफोन इस्तेमाल करने की अनुमति दें।",
+          "speechRecognitionPermission": "BILJEO को आवाज़ से सामान खोजने की अनुमति दें।",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
         }
       ]
     ]
   }
 }
-

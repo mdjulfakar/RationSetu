@@ -16,6 +16,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import {ExpoSpeechRecognitionModule} from 'expo-speech-recognition';
 
 const API_BASE_URL = 'https://rationsetu-service.onrender.com';
 const KEY = 'rationsetu_v1';
@@ -413,7 +414,7 @@ export default function App() {
     products: initialProducts,
     orders: [],
     shop: {
-      name: 'RationSetu – राशन सेतु',
+      name: 'BILJEO – बिलेजो',
       phone: '',
       address: 'जटवारा, कुरसाकांटा, अररिया, बिहार',
     },
@@ -431,6 +432,7 @@ export default function App() {
 
   const [cart, setCart] = useState({});
   const [cartLoaded, setCartLoaded] = useState(false);
+  const [dataLoaded, setDataLoaded] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -440,6 +442,9 @@ export default function App() {
   const [profilePhone, setProfilePhone] = useState('');
   const [profileAddress, setProfileAddress] = useState('');
   const [profilePinCode, setProfilePinCode] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [deliveryPinCode, setDeliveryPinCode] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [useAlternateAddress, setUseAlternateAddress] = useState(false);
 
@@ -449,6 +454,89 @@ export default function App() {
   const [newOfferImage, setNewOfferImage] = useState(null);
   const [editingOfferId, setEditingOfferId] = useState('');
   const [search, setSearch] = useState('');
+  const [isVoiceSearching, setIsVoiceSearching] = useState(false);
+
+  useEffect(() => {
+    const resultListener = ExpoSpeechRecognitionModule.addListener('result', event => {
+      const transcript = event?.results?.[0]?.transcript;
+      if (transcript) setSearch(String(transcript).trim());
+      if (event?.isFinal) setIsVoiceSearching(false);
+    });
+    const endListener = ExpoSpeechRecognitionModule.addListener('end', () => setIsVoiceSearching(false));
+    const errorListener = ExpoSpeechRecognitionModule.addListener('error', event => {
+      setIsVoiceSearching(false);
+      const detail = event?.message || event?.error || '';
+      Alert.alert(
+        language === 'en' ? 'Voice search unavailable' : 'वॉइस सर्च उपलब्ध नहीं',
+        detail
+          ? String(detail)
+          : (language === 'en' ? 'Speech recognition stopped. Please check the microphone permission and Google speech service.' : 'आवाज़ पहचान बंद हो गई। माइक्रोफोन अनुमति और Google वॉइस सेवा जाँचें।'),
+      );
+    });
+    return () => {
+      resultListener.remove();
+      endListener.remove();
+      errorListener.remove();
+    };
+  }, [language]);
+
+  async function startVoiceSearch() {
+    if (isVoiceSearching) {
+      try {
+        ExpoSpeechRecognitionModule.stop();
+      } catch (_) {}
+      setIsVoiceSearching(false);
+      return;
+    }
+
+    try {
+      const permission = await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          language === 'en' ? 'Microphone permission required' : 'माइक्रोफोन की अनुमति जरूरी है',
+          language === 'en'
+            ? 'Allow microphone access for BILJEO in Android app settings, then try again.'
+            : 'Android की ऐप सेटिंग्स में BILJEO का माइक्रोफोन चालू करें, फिर दोबारा कोशिश करें।',
+          [
+            {text: language === 'en' ? 'Cancel' : 'रद्द करें', style: 'cancel'},
+            {text: language === 'en' ? 'Open Settings' : 'सेटिंग्स खोलें', onPress: () => Linking.openSettings()},
+          ],
+        );
+        return;
+      }
+
+      const services = ExpoSpeechRecognitionModule.getSpeechRecognitionServices?.() || [];
+      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+        Alert.alert(
+          language === 'en' ? 'Voice search is not set up' : 'वॉइस सर्च सेटअप नहीं है',
+          services.length
+            ? (language === 'en'
+                ? 'A speech service is installed but is not available. Enable Google voice typing / Speech Recognition in Android settings.'
+                : 'आवाज़ पहचान सेवा मिली है, लेकिन चालू नहीं है। Android सेटिंग्स में Google Voice Typing / Speech Recognition चालू करें।')
+            : (language === 'en'
+                ? 'No speech recognition service was found. Install or enable the Google app / Speech Recognition service, then try again.'
+                : 'फोन में आवाज़ पहचान सेवा नहीं मिली। Google ऐप / Speech Recognition सेवा इंस्टॉल या चालू करें, फिर दोबारा कोशिश करें।'),
+        );
+        return;
+      }
+
+      setIsVoiceSearching(true);
+      ExpoSpeechRecognitionModule.start({
+        lang: language === 'en' ? 'en-IN' : 'hi-IN',
+        interimResults: true,
+        maxAlternatives: 3,
+        continuous: false,
+        androidIntentOptions: {EXTRA_LANGUAGE_MODEL: 'free_form'},
+      });
+    } catch (error) {
+      setIsVoiceSearching(false);
+      Alert.alert(
+        language === 'en' ? 'Voice search error' : 'वॉइस सर्च में समस्या',
+        error?.message || String(error),
+      );
+    }
+  }
+
   const [cancellationOrder, setCancellationOrder] = useState(null);
   const [cancellationReason, setCancellationReason] = useState('');
 
@@ -462,6 +550,11 @@ export default function App() {
   const [adminId, setAdminId] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [adminToken, setAdminToken] = useState('');
+  const [businessData, setBusinessData] = useState({shops: [], entries: [], orderLinks: [], totals: {}, shopTotals: {}, activeCount: 0, inactiveCount: 0});
+  const [newBusinessShopName, setNewBusinessShopName] = useState('');
+  const [newBusinessShopAddress, setNewBusinessShopAddress] = useState('');
+  const [businessPaymentDrafts, setBusinessPaymentDrafts] = useState({});
+  const [businessLoading, setBusinessLoading] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
@@ -542,6 +635,13 @@ export default function App() {
           setProfilePhone(profile.phone || '');
           setProfileAddress(profile.address || '');
           setProfilePinCode(profile.pinCode || '');
+          const migratedAddresses = Array.isArray(profile.addresses) && profile.addresses.length
+            ? profile.addresses
+            : profile.address
+              ? [{ id: 'home', label: 'घर', address: profile.address, pinCode: profile.pinCode || '' }]
+              : [];
+          setSavedAddresses(migratedAddresses);
+          setSelectedAddressId(profile.selectedAddressId || (migratedAddresses[0]?.id || ''));
           setName(profile.name || '');
           setPhone(profile.phone || '');
           setAddress(profile.address || '');
@@ -569,9 +669,13 @@ export default function App() {
               : previous.orders,
           }));
         }
+        if (active) setDataLoaded(true);
       } catch (error) {
         console.log('Local storage read error:', error);
-        if (active) setCartLoaded(true);
+        if (active) {
+          setCartLoaded(true);
+          setDataLoaded(true);
+        }
       }
 
       try {
@@ -595,10 +699,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!dataLoaded) return;
     AsyncStorage.setItem(KEY, JSON.stringify(data)).catch(error =>
       console.log('Storage save error:', error),
     );
-  }, [data]);
+  }, [data, dataLoaded]);
 
   useEffect(() => {
     AsyncStorage.setItem(LANGUAGE_KEY, language).catch(error =>
@@ -728,7 +833,7 @@ export default function App() {
         </View>
       ) : (
         <>
-          <Text style={styles.brand}>RationSetu</Text>
+          <Text style={styles.brand}>BILJEO (बिलेजो)</Text>
           <Text style={styles.sub}>{t('tagline')}</Text>
           <Text style={styles.connection}>
             {isOnline ? t('online') : t('offline')}
@@ -762,8 +867,102 @@ function changeQuantity(id, difference) {
     });
   }
 
+  async function saveAdditionalAddress() {
+    const cleanAddress = deliveryAddress.trim();
+    if (!cleanAddress) {
+      Alert.alert(t('addressIncomplete'), t('fillAddress'));
+      return;
+    }
+    const nextAddress = {
+      id: 'addr-' + Date.now(),
+      label: language === 'en' ? 'Other address' : 'दूसरा पता',
+      address: cleanAddress,
+      pinCode: deliveryPinCode.replace(/\D/g, '').slice(0, 6),
+    };
+    if (!/^[0-9]{6}$/.test(nextAddress.pinCode)) {
+      Alert.alert(t('pinRequired'), language === 'en' ? 'Enter a 6-digit PIN for this address.' : 'इस पते का 6 अंकों का PIN भरें।');
+      return;
+    }
+    const normalizedAddress = cleanAddress.toLowerCase().replace(/\s+/g, ' ');
+    const homeAddressMatches =
+      profileAddress.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
+      String(profilePinCode || '') === nextAddress.pinCode;
+    const duplicateAddress = savedAddresses.find(item =>
+      item.address.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
+      String(item.pinCode || '') === nextAddress.pinCode
+    ) || (homeAddressMatches
+      ? {id: 'home', address: profileAddress.trim(), pinCode: profilePinCode}
+      : null);
+    if (duplicateAddress) {
+      setSelectedAddressId(duplicateAddress.id);
+      const addressList = savedAddresses.some(item => String(item.id) === String(duplicateAddress.id))
+        ? savedAddresses
+        : [...savedAddresses, {
+            id: 'home',
+            label: language === 'en' ? 'Home' : 'घर',
+            address: profileAddress.trim(),
+            pinCode: profilePinCode.trim(),
+          }];
+      const existingProfile = {
+        name: profileName.trim(),
+        phone: profilePhone.replace(/\D/g, ''),
+        address: profileAddress.trim(),
+        pinCode: profilePinCode.trim(),
+        addresses: addressList,
+        selectedAddressId: duplicateAddress.id,
+      };
+      setSavedAddresses(addressList);
+      setSelectedAddressId(duplicateAddress.id);
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(existingProfile));
+      setDeliveryAddress('');
+      setUseAlternateAddress(false);
+      Alert.alert(t('success'), language === 'en' ? 'This address is already saved. It has been selected.' : 'यह पता पहले से सेव है। उसी पते को चुन लिया गया है।');
+      return;
+    }
+    const nextAddresses = [...savedAddresses, nextAddress];
+    setSavedAddresses(nextAddresses);
+    setSelectedAddressId(nextAddress.id);
+    const profile = {
+      name: profileName.trim(),
+      phone: profilePhone.replace(/\D/g, ''),
+      address: profileAddress.trim(),
+      pinCode: profilePinCode.trim(),
+      addresses: nextAddresses,
+      selectedAddressId: nextAddress.id,
+    };
+    try {
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      setDeliveryAddress('');
+      setUseAlternateAddress(false);
+      Alert.alert(t('success'), language === 'en' ? 'Address saved for future orders.' : 'दूसरा पता भविष्य के ऑर्डर के लिए सेव हो गया।');
+    } catch (error) {
+      Alert.alert(t('updateFailed'), error.message);
+    }
+  }
+
+  async function selectSavedAddress(addressId) {
+    setSelectedAddressId(addressId);
+    const chosen = savedAddresses.find(item => item.id === addressId);
+    if (!chosen) return;
+    const profile = {
+      name: profileName.trim(),
+      phone: profilePhone.replace(/\D/g, ''),
+      address: profileAddress.trim(),
+      pinCode: profilePinCode.trim(),
+      addresses: savedAddresses,
+      selectedAddressId: addressId,
+    };
+    try {
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    } catch (error) {
+      console.log('Selected address save error:', error.message);
+    }
+  }
+
   async function saveCustomerProfile() {
     const cleanPhone = profilePhone.replace(/\D/g, '');
+    const cleanAddress = profileAddress.trim();
+    const cleanPin = profilePinCode.replace(/\D/g, '').slice(0, 6);
 
     if (!profileName.trim()) {
       Alert.alert(t('infoIncomplete'), t('fillName'));
@@ -773,27 +972,62 @@ function changeQuantity(id, difference) {
       Alert.alert(t('wrongMobile'), t('fillMobile'));
       return;
     }
-    if (!profileAddress.trim()) {
+    if (!cleanAddress) {
       Alert.alert(t('addressIncomplete'), t('fillAddress'));
       return;
-    }       const profile = {
-        name: profileName.trim(),
-        phone: cleanPhone,
-        address: profileAddress.trim(),
-        pinCode: profilePinCode.trim(),
-      };
+    }
+    if (!/^[0-9]{6}$/.test(cleanPin)) {
+      Alert.alert(t('pinRequired'), t('pinRequired'));
+      return;
+    }
 
-      try {
-        await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-        setName(profile.name);
-        setPhone(profile.phone);
-        setAddress(profile.address);
-        setPinCode(profile.pinCode);
+    const normalizedAddress = cleanAddress.toLowerCase().replace(/\s+/g, ' ');
+    const duplicateAddress = savedAddresses.find(item =>
+      item.address.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
+      String(item.pinCode || '') === cleanPin
+    );
+    const nextAddresses = duplicateAddress
+      ? savedAddresses
+      : [...savedAddresses, {
+          id: 'home-' + Date.now(),
+          label: language === 'en' ? 'Home' : 'घर',
+          address: cleanAddress,
+          pinCode: cleanPin,
+        }];
+    const nextSelectedAddressId = duplicateAddress?.id || nextAddresses[nextAddresses.length - 1]?.id || 'home';
+    const profile = {
+      name: profileName.trim(),
+      phone: cleanPhone,
+      address: cleanAddress,
+      pinCode: cleanPin,
+      addresses: nextAddresses,
+      selectedAddressId: nextSelectedAddressId,
+    };
+
+    try {
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      setName(profile.name);
+      setPhone(profile.phone);
+      setAddress(profile.address);
+      setPinCode(profile.pinCode);
+      setSavedAddresses(nextAddresses);
+      setSelectedAddressId(nextSelectedAddressId);
+      if (duplicateAddress) {
+        Alert.alert(
+          language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
+          language === 'en'
+            ? 'This address is already saved. The existing saved address will be reused.'
+            : 'आपका यह पता पहले से सेव है। आगे इसी सेव पते का इस्तेमाल होगा।',
+        );
+      } else {
         Alert.alert(t('success'), t('profileSaved'));
-      } catch (error) {
-        Alert.alert(t('updateFailed'), error.message);
       }
-    }    async function getCustomerLocation() {
+    } catch (error) {
+      Alert.alert(t('updateFailed'), error.message);
+    }
+  }
+
+    async function getCustomerLocation() {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (permission.status !== 'granted') {
         throw new Error(
@@ -992,10 +1226,11 @@ function changeQuantity(id, difference) {
 
       const customerName = profileName.trim();
       const customerPhone = profilePhone.trim();
-      const customerPin = profilePinCode.trim();
+      const selectedSavedAddress = savedAddresses.find(item => item.id === selectedAddressId);
       const customerAddress = useAlternateAddress
         ? deliveryAddress.trim()
-        : profileAddress.trim();
+        : selectedSavedAddress?.address || profileAddress.trim();
+      const customerPin = useAlternateAddress ? deliveryPinCode.trim() : (selectedSavedAddress?.pinCode || profilePinCode.trim());
 
       if (!customerName) {
         Alert.alert(t('infoIncomplete'), t('fillName'));
@@ -1057,47 +1292,44 @@ function changeQuantity(id, difference) {
 
       try {
 
+const cleanPhone = customerPhone.replace(/\D/g, '');
+const cleanAddress = customerAddress.trim().toLowerCase().replace(/\s+/g, ' ');
+const addressLocationKey =
+  `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}:${customerPin}`;
+const legacyAddressLocationKey =
+  `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
+
+const savedLocationText =
+  (await AsyncStorage.getItem(addressLocationKey)) ||
+  (await AsyncStorage.getItem(legacyAddressLocationKey));
+let savedLocation = null;
+
+if (savedLocationText) {
+  try {
+    savedLocation = JSON.parse(savedLocationText);
+  } catch (error) {
+    savedLocation = null;
+  }
+}
+
 let customerLocation;
-
-if (useAlternateAddress) {
-  customerLocation = await getCustomerLocation();
+if (
+  savedLocation &&
+  Number.isFinite(Number(savedLocation.customer_lat)) &&
+  Number.isFinite(Number(savedLocation.customer_lng)) &&
+  savedLocation.customer_lat !== null &&
+  savedLocation.customer_lng !== null
+) {
+  customerLocation = {
+    customer_lat: Number(savedLocation.customer_lat),
+    customer_lng: Number(savedLocation.customer_lng),
+  };
 } else {
-  const cleanPhone = customerPhone.replace(/\D/g, '');
-  const cleanAddress = customerAddress.trim().toLowerCase().replace(/\s+/g, ' ');
-
-  const homeLocationKey =
-    `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
-
-  const savedLocationText = await AsyncStorage.getItem(homeLocationKey);
-  let savedLocation = null;
-
-  if (savedLocationText) {
-    try {
-      savedLocation = JSON.parse(savedLocationText);
-    } catch (error) {
-      savedLocation = null;
-    }
-  }
-
-  if (
-    savedLocation &&
-    Number.isFinite(Number(savedLocation.customer_lat)) &&
-    Number.isFinite(Number(savedLocation.customer_lng)) &&
-    savedLocation.customer_lat !== null &&
-    savedLocation.customer_lng !== null
-  ) {
-    customerLocation = {
-      customer_lat: Number(savedLocation.customer_lat),
-      customer_lng: Number(savedLocation.customer_lng),
-    };
-  } else {
-    customerLocation = await getCustomerLocation();
-
-    await AsyncStorage.setItem(
-      homeLocationKey,
-      JSON.stringify(customerLocation),
-    );
-  }
+  customerLocation = await getCustomerLocation();
+  await AsyncStorage.setItem(
+    addressLocationKey,
+    JSON.stringify(customerLocation),
+  );
 }
 
 
@@ -1131,15 +1363,15 @@ if (useAlternateAddress) {
             result.order.customer_order_token,
         });
 
-        setData(previous => ({
-          ...previous,
+        const nextData = {
+          ...data,
           orders: [
             savedOrder,
-            ...previous.orders.filter(
-              order => order.id !== savedOrder.id,
-            ),
+            ...data.orders.filter(order => order.id !== savedOrder.id),
           ],
-        }));
+        };
+        await AsyncStorage.setItem(KEY, JSON.stringify(nextData));
+        setData(nextData);
 
         setCart({});
         await AsyncStorage.setItem(CART_KEY, JSON.stringify({}));
@@ -1232,6 +1464,62 @@ if (useAlternateAddress) {
         </View>
       );
     }
+
+
+    useEffect(() => {
+      if (screen !== 'myorders') return undefined;
+      let active = true;
+      let refreshing = false;
+      const refreshAllCustomerOrders = async () => {
+        if (refreshing) return;
+        refreshing = true;
+        try {
+          const currentOrders = data.orders.filter(order => order.customerOrderToken);
+          const updates = await Promise.all(currentOrders.map(async order => {
+            try {
+              const result = await apiRequest(
+                `/api/orders/${encodeURIComponent(order.id)}/status`,
+                {},
+                order.customerOrderToken,
+              );
+              return result.success && result.order
+                ? {
+                    id: order.id,
+                    update: normalizeOrder({
+                      ...result.order,
+                      customer_order_token: result.order.customer_order_token || order.customerOrderToken,
+                      history: result.history || [],
+                    }),
+                  }
+                : null;
+            } catch (error) {
+              console.log('Live order status refresh error:', error.message);
+              return null;
+            }
+          }));
+          if (active) {
+            const validUpdates = updates.filter(Boolean);
+            if (validUpdates.length) {
+              setData(previous => ({
+                ...previous,
+                orders: previous.orders.map(order => {
+                  const found = validUpdates.find(item => item.id === order.id);
+                  return found ? { ...order, ...found.update } : order;
+                }),
+              }));
+            }
+          }
+        } finally {
+          refreshing = false;
+        }
+      };
+      refreshAllCustomerOrders();
+      const interval = setInterval(refreshAllCustomerOrders, 15000);
+      return () => {
+        active = false;
+        clearInterval(interval);
+      };
+    }, [screen]);
 
     async function refreshCustomerOrder(order) {
       if (!order.customerOrderToken) {
@@ -1427,6 +1715,66 @@ if (useAlternateAddress) {
       }
     }
 
+    async function loadBusinessSummary(token = adminToken) {
+      if (!token) return;
+      setBusinessLoading(true);
+      try {
+        const result = await apiRequest('/api/admin/business/summary', {}, token);
+        if (!result.success) throw new Error(result.message || 'हिसाब लोड नहीं हुआ।');
+        setBusinessData({
+          shops: Array.isArray(result.shops) ? result.shops : [],
+          entries: Array.isArray(result.entries) ? result.entries : [],
+          orderLinks: Array.isArray(result.orderLinks) ? result.orderLinks : [],
+          totals: result.totals || {}, shopTotals: result.shopTotals || {},
+          activeCount: Number(result.activeCount || 0), inactiveCount: Number(result.inactiveCount || 0),
+        });
+      } catch (error) {
+        Alert.alert(language === 'en' ? 'Business accounting' : 'दुकान और हिसाब', error.message);
+      } finally { setBusinessLoading(false); }
+    }
+    async function openShopManagement() { setScreen('shopManagement'); await loadBusinessSummary(); }
+    async function openAccounting() { setScreen('accounting'); await loadBusinessSummary(); }
+    async function addBusinessShop() {
+      if (!newBusinessShopName.trim()) { Alert.alert(language === 'en' ? 'Shop name required' : 'दुकान का नाम जरूरी है'); return; }
+      setBusinessLoading(true);
+      try {
+        await apiRequest('/api/admin/business/shops', {method:'POST', body:JSON.stringify({name:newBusinessShopName.trim(),address:newBusinessShopAddress.trim()})}, adminToken);
+        setNewBusinessShopName(''); setNewBusinessShopAddress('');
+        await loadBusinessSummary();
+        Alert.alert(language === 'en' ? 'Success' : 'सफल', language === 'en' ? 'Shop added.' : 'नई दुकान जुड़ गई।');
+      } catch(error) { Alert.alert(language === 'en' ? 'Could not add shop' : 'दुकान नहीं जुड़ी', error.message); }
+      finally { setBusinessLoading(false); }
+    }
+    async function toggleBusinessShop(shop) {
+      setBusinessLoading(true);
+      try {
+        await apiRequest(`/api/admin/business/shops/${encodeURIComponent(shop.id)}`, {method:'PATCH',body:JSON.stringify({name:shop.name,address:shop.address||'',is_active:!shop.is_active})}, adminToken);
+        await loadBusinessSummary();
+      } catch(error) { Alert.alert(language === 'en' ? 'Shop update failed' : 'दुकान अपडेट नहीं हुई', error.message); }
+      finally { setBusinessLoading(false); }
+    }
+    async function recordBusinessPayment(shop) {
+      const amount=Number(businessPaymentDrafts[shop.id]||0);
+      if(!Number.isFinite(amount)||amount<=0){Alert.alert(language==='en'?'Enter valid amount':'सही भुगतान राशि भरें।');return;}
+      setBusinessLoading(true);
+      try {
+        await apiRequest('/api/admin/business/settlements',{method:'POST',body:JSON.stringify({shop_id:shop.id,amount,note:'Shop commission payment received'})},adminToken);
+        setBusinessPaymentDrafts(prev=>({...prev,[shop.id]:''}));
+        await loadBusinessSummary();
+        Alert.alert(language==='en'?'Payment saved':'भुगतान सेव हो गया।');
+      } catch(error) { Alert.alert(language==='en'?'Payment not saved':'भुगतान सेव नहीं हुआ',error.message); }
+      finally { setBusinessLoading(false); }
+    }
+    async function assignOrderToBusinessShop(orderId, shopId) {
+      setBusinessLoading(true);
+      try {
+        await apiRequest(`/api/admin/business/orders/${encodeURIComponent(orderId)}/shop`,{method:'PATCH',body:JSON.stringify({shop_id:shopId})},adminToken);
+        await loadBusinessSummary();
+        Alert.alert(language==='en'?'Shop assigned':'ऑर्डर दुकान से जोड़ दिया गया।');
+      } catch(error) { Alert.alert(language==='en'?'Assignment failed':'दुकान नहीं जुड़ी',error.message); }
+      finally { setBusinessLoading(false); }
+    }
+
     async function updateOrderStatus(orderId, status) {
       if (loading) return;
 
@@ -1452,7 +1800,14 @@ if (useAlternateAddress) {
             ),
           }));
 
-          Alert.alert(t('success'), t('orderUpdated'));
+          if (status === 'Delivered' && result.business_ledger_saved === false) {
+            Alert.alert(
+              language === 'en' ? 'Order delivered; accounts not saved' : 'ऑर्डर डिलीवर हुआ, हिसाब सेव नहीं हुआ',
+              language === 'en' ? 'Check that the Supabase business migration has been applied and an active shop exists.' : 'Supabase की दुकान/हिसाब वाली SQL migration लागू करें और कम से कम एक दुकान चालू रखें।',
+            );
+          } else {
+            Alert.alert(t('success'), t('orderUpdated'));
+          }
         }
       } catch (error) {
         Alert.alert(t('updateFailed'), error.message);
@@ -1698,6 +2053,34 @@ async function saveProductPriceStock(product) {
   }
 }
 
+async function logoutCustomer() {
+  try {
+    await AsyncStorage.removeItem(PROFILE_KEY);
+    setProfileName('');
+    setProfilePhone('');
+    setProfileAddress('');
+    setProfilePinCode('');
+    setSavedAddresses([]);
+    setSelectedAddressId('');
+    setDeliveryAddress('');
+    setDeliveryPinCode('');
+    setUseAlternateAddress(false);
+    setName('');
+    setPhone('');
+    setAddress('');
+    setPinCode('');
+    setScreen('home');
+    Alert.alert(
+      language === 'en' ? 'Logged out' : 'लॉगआउट हो गया',
+      language === 'en'
+        ? 'Your profile has been signed out on this phone. Orders and cart are kept safe.'
+        : 'इस फोन से आपकी प्रोफाइल लॉगआउट हो गई है। आपके ऑर्डर और कार्ट सुरक्षित रखे गए हैं।',
+    );
+  } catch (error) {
+    Alert.alert(language === 'en' ? 'Logout failed' : 'लॉगआउट नहीं हुआ', error.message);
+  }
+}
+
 function logoutAdmin() {
   setAdminToken('');
   setAdminId('');
@@ -1731,9 +2114,9 @@ if (showSplash) {
   return (
     <View style={styles.splash}>
       <View style={styles.splashLogo}>
-        <Text style={styles.splashHindi}>राशन सेतु</Text>
+        <Text style={styles.splashHindi}>बिलेजो</Text>
       </View>
-      <Text style={styles.splashEnglish}>RationSetu</Text>
+      <Text style={styles.splashEnglish}>BILJEO</Text>
     </View>
   );
 }
@@ -1814,7 +2197,10 @@ return (
           <Text style={styles.errorText}>{apiError}</Text>
         ) : null}
 
-        {field(search, setSearch, t('search'))}
+        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+          <View style={{flex: 1}}>{field(search, setSearch, t('search'))}</View>
+          {button(isVoiceSearching ? (language === 'en' ? 'Stop listening' : 'सुनना बंद करें') : (language === 'en' ? '🎙 Voice' : '🎙 बोलकर खोजें'), startVoiceSearch, false, false)}
+        </View>
 
         <Text style={styles.serviceAreaText}>
           {language === 'en'
@@ -1997,9 +2383,9 @@ return (
             <View style={styles.card}>
               <Text style={styles.item}>{profileName || '-'}</Text>
               <Text>{profilePhone || '-'}</Text>
-              <Text>{profileAddress || '-'}</Text>
+              <Text>{savedAddresses.find(item => item.id === selectedAddressId)?.address || profileAddress || '-'}</Text>
               <Text>
-                {language === 'en' ? 'PIN Code' : 'पिन कोड'}: {profilePinCode || '-'}
+                {language === 'en' ? 'PIN Code' : 'पिन कोड'}: {savedAddresses.find(item => item.id === selectedAddressId)?.pinCode || profilePinCode || '-'}
               </Text>
             </View>
 
@@ -2026,6 +2412,53 @@ return (
 
     {screen === 'profile' && (
       <ScrollView style={styles.body}>
+        <Text style={styles.title}>
+          {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
+        </Text>
+        {[
+          {label: language === 'en' ? 'Settings' : 'सेटिंग्स', target: 'settings'},
+          {label: language === 'en' ? 'My Address' : 'मेरा पता', target: 'addresses'},
+          {label: language === 'en' ? 'Add New Address' : 'नया पता जोड़ें', target: 'addAddress'},
+          {label: language === 'en' ? 'Support' : 'सहायता', target: 'support'},
+          {label: language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में', target: 'about'},
+        ].map(item => (
+          <TouchableOpacity
+            key={item.target}
+            style={[styles.row, {justifyContent: 'space-between'}]}
+            onPress={() => setScreen(item.target)}
+            accessibilityRole="button">
+            <Text style={styles.item}>{item.label}</Text>
+            <Text style={styles.item}>›</Text>
+          </TouchableOpacity>
+        ))}
+        <TouchableOpacity
+          style={[styles.row, {justifyContent: 'space-between'}]}
+          onPress={logoutCustomer}
+          accessibilityRole="button">
+          <Text style={{color: '#b42318', fontWeight: 'bold'}}>
+            {language === 'en' ? 'Logout' : 'लॉगआउट'}
+          </Text>
+          <Text style={{color: '#b42318', fontWeight: 'bold'}}>›</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    )}
+
+    {['settings', 'addresses', 'addAddress', 'support', 'about'].includes(screen) && (
+      <ScrollView style={styles.body}>
+        <Text style={styles.title}>{
+          screen === 'settings'
+            ? (language === 'en' ? 'Settings' : 'सेटिंग्स')
+            : screen === 'addresses'
+              ? (language === 'en' ? 'My Address' : 'मेरा पता')
+              : screen === 'addAddress'
+                ? (language === 'en' ? 'Add New Address' : 'नया पता जोड़ें')
+                : screen === 'support'
+                  ? (language === 'en' ? 'Support' : 'सहायता')
+                  : (language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में')
+        }</Text>
+
+        {screen === 'settings' && (
+          <>
         <Text style={styles.title}>
           {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
         </Text>
@@ -2100,15 +2533,30 @@ return (
         return;
       }
 
-      const location = await getCustomerLocation();
-
+      const cleanPin = profilePinCode.replace(/\D/g, '').slice(0, 6);
+      if (!/^[0-9]{6}$/.test(cleanPin)) {
+        Alert.alert(language === 'en' ? 'PIN required' : 'PIN जरूरी है', language === 'en' ? 'Enter a valid 6-digit PIN Code first.' : 'पहले सही 6 अंकों का PIN Code भरें।');
+        return;
+      }
       const homeLocationKey =
+        `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}:${cleanPin}`;
+      const legacyHomeLocationKey =
         `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
-
-      await AsyncStorage.setItem(
-        homeLocationKey,
-        JSON.stringify(location),
-      );
+      const existingLocation =
+        (await AsyncStorage.getItem(homeLocationKey)) ||
+        (await AsyncStorage.getItem(legacyHomeLocationKey));
+      if (existingLocation) {
+        if (!(await AsyncStorage.getItem(homeLocationKey))) {
+          await AsyncStorage.setItem(homeLocationKey, existingLocation);
+        }
+        Alert.alert(
+          language === 'en' ? 'Already Saved' : 'पहले से सेव है',
+          language === 'en' ? 'GPS for this address is already saved and will be reused.' : 'इस पते की GPS पहले से सेव है और आगे उसी का इस्तेमाल होगा।',
+        );
+        return;
+      }
+      const location = await getCustomerLocation();
+      await AsyncStorage.setItem(homeLocationKey, JSON.stringify(location));
 
       Alert.alert(
         language === 'en' ? 'Location Saved' : 'लोकेशन सेव हो गई',
@@ -2131,6 +2579,76 @@ return (
           true,
         )}
 
+          </>
+        )}
+        <View style={styles.dividerLine} />
+
+        {screen === 'addresses' && (
+          <>
+        <Text style={styles.title}>
+          {language === 'en' ? 'Saved Addresses' : 'सेव किए गए पते'}
+        </Text>
+        <Text style={styles.muted}>
+          {language === 'en' ? 'Choose the address to use for the next order.' : 'अगले ऑर्डर के लिए अपना सेव किया हुआ पता चुनें।'}
+        </Text>
+        {savedAddresses.map(item => (
+          <View key={item.id} style={[styles.card, selectedAddressId === item.id && styles.selectedLanguage]}>
+            <TouchableOpacity onPress={() => selectSavedAddress(item.id)}>
+              <Text style={styles.item}>{item.label || (language === 'en' ? 'Saved address' : 'सेव पता')}</Text>
+              <Text>{item.address}</Text>
+              <Text style={styles.muted}>PIN: {item.pinCode || profilePinCode || '-'}</Text>
+              {selectedAddressId === item.id ? <Text style={styles.statusText}>✓ {language === 'en' ? 'Selected' : 'चुना गया'}</Text> : null}
+            </TouchableOpacity>
+            {button(language === 'en' ? 'Save GPS for this address' : 'इस पते की GPS लोकेशन सेव करें', async () => {
+              try {
+                const cleanPhone = profilePhone.replace(/\D/g, '');
+                const cleanAddress = item.address.trim().toLowerCase().replace(/\s+/g, ' ');
+                const cleanPin = String(item.pinCode || profilePinCode || '').replace(/\D/g, '');
+                const locationKey = `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}:${cleanPin}`;
+                const legacyLocationKey = `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
+                const existingLocation = (await AsyncStorage.getItem(locationKey)) || (await AsyncStorage.getItem(legacyLocationKey));
+                if (existingLocation) {
+                  if (!(await AsyncStorage.getItem(locationKey))) {
+                    await AsyncStorage.setItem(locationKey, existingLocation);
+                  }
+                  Alert.alert(language === 'en' ? 'Already Saved' : 'पहले से सेव है', language === 'en' ? 'GPS for this address is already saved and will be reused.' : 'इस पते की GPS पहले से सेव है और आगे उसी का इस्तेमाल होगा।');
+                  return;
+                }
+                const location = await getCustomerLocation();
+                await AsyncStorage.setItem(locationKey, JSON.stringify(location));
+                Alert.alert(language === 'en' ? 'Location Saved' : 'लोकेशन सेव हो गई', item.label || item.address);
+              } catch (error) {
+                Alert.alert(language === 'en' ? 'Location Error' : 'लोकेशन की समस्या', error.message);
+              }
+            })}
+          </View>
+        ))}
+          </>
+        )}
+        {screen === 'addAddress' && (
+          <>
+        <Text style={styles.editLabel}>{language === 'en' ? 'Add another address' : 'एक और पता जोड़ें'}</Text>
+        <TextInput
+          value={deliveryAddress}
+          onChangeText={setDeliveryAddress}
+          placeholder={language === 'en' ? 'Enter full alternate address' : 'दूसरा पूरा पता लिखें'}
+          multiline
+          style={[styles.input, styles.multilineInput]}
+        />
+        <TextInput
+          value={deliveryPinCode}
+          onChangeText={value => setDeliveryPinCode(value.replace(/\D/g, '').slice(0, 6))}
+          placeholder={language === 'en' ? '6-digit PIN for this address' : 'इस पते का 6 अंकों का PIN'}
+          keyboardType="number-pad"
+          maxLength={6}
+          style={styles.input}
+        />
+        {button(language === 'en' ? 'Save this address' : 'यह पता सेव करें', saveAdditionalAddress)}
+
+          </>
+        )}
+        {screen === 'addresses' && (
+          <>
         <View style={styles.dividerLine} />
 
         <Text style={styles.title}>
@@ -2174,54 +2692,41 @@ return (
             style={[styles.input, styles.multilineInput]}
           />
         )}
-
+          </>
+        )}
+        {screen === 'settings' && (
+          <>
         <View style={styles.dividerLine} />
 
         <Text style={styles.title}>
           {language === 'en' ? 'Settings' : 'सेटिंग्स'}
         </Text>
-
-        <Text style={styles.item}>
-          {t('language')} / Language
-        </Text>
+        <Text style={styles.item}>{t('language')} / Language</Text>
         <Text style={styles.muted}>{t('chooseLanguage')}</Text>
-
         <TouchableOpacity
           onPress={() => {
             setLanguage('hi');
-            AsyncStorage.setItem(LANGUAGE_KEY, 'hi').catch(error =>
-              console.log('Language save error:', error),
-            );
+            AsyncStorage.setItem(LANGUAGE_KEY, 'hi').catch(error => console.log('Language save error:', error));
             Alert.alert('भाषा', translations.hi.savedLanguage);
           }}
-          style={[
-            styles.languageOption,
-            language === 'hi' && styles.selectedLanguage,
-          ]}>
+          style={[styles.languageOption, language === 'hi' && styles.selectedLanguage]}>
           <Text style={styles.languageText}>हिन्दी</Text>
-          <Text style={styles.languageMark}>
-            {language === 'hi' ? '✓' : ''}
-          </Text>
+          <Text style={styles.languageMark}>{language === 'hi' ? '✓' : ''}</Text>
         </TouchableOpacity>
-
         <TouchableOpacity
           onPress={() => {
             setLanguage('en');
-            AsyncStorage.setItem(LANGUAGE_KEY, 'en').catch(error =>
-              console.log('Language save error:', error),
-            );
+            AsyncStorage.setItem(LANGUAGE_KEY, 'en').catch(error => console.log('Language save error:', error));
             Alert.alert('Language', translations.en.savedLanguage);
           }}
-          style={[
-            styles.languageOption,
-            language === 'en' && styles.selectedLanguage,
-          ]}>
+          style={[styles.languageOption, language === 'en' && styles.selectedLanguage]}>
           <Text style={styles.languageText}>English</Text>
-          <Text style={styles.languageMark}>
-            {language === 'en' ? '✓' : ''}
-          </Text>
+          <Text style={styles.languageMark}>{language === 'en' ? '✓' : ''}</Text>
         </TouchableOpacity>
-
+          </>
+        )}
+        {screen === 'support' && (
+          <>
         <View style={styles.supportBox}>
           <Text style={styles.supportTitle}>{t('helpSupport')}</Text>
           {button(t('contactWhatsApp'), openWhatsApp, true)}
@@ -2229,23 +2734,21 @@ return (
           {button(t('emailSupport'), openSupportEmail)}
           <Text style={styles.supportDetail}>{SUPPORT_EMAIL}</Text>
         </View>
-
+          </>
+        )}
+        {screen === 'about' && (
+          <>
         <View style={styles.card}>
-          <Text style={styles.item}>
-            {language === 'en' ? 'About RationSetu' : 'RationSetu के बारे में'}
-          </Text>
+          <Text style={styles.item}>{language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में'}</Text>
           <Text style={styles.muted}>
             {language === 'en'
-              ? 'RationSetu helps customers order grocery items for home delivery.'
-              : 'RationSetu ग्राहकों को घर पर सामान मंगाने की सुविधा देता है।'}
+              ? 'BILJEO helps customers order grocery items for home delivery.'
+              : 'BILJEO ग्राहकों को घर पर सामान मंगाने की सुविधा देता है।'}
           </Text>
         </View>
-
-        {button(
-          language === 'en' ? 'Back to Home' : 'होम पर वापस जाएँ',
-          () => setScreen('home'),
-          true,
+          </>
         )}
+        {button(language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ', () => setScreen('profile'))}
       </ScrollView>
     )}
 
@@ -2334,6 +2837,81 @@ return (
   </ScrollView>
 )}
 
+{screen === 'shopManagement' && (
+  <ScrollView style={styles.body}>
+    <Text style={styles.title}>{language === 'en' ? 'Shop Management' : 'दुकान मैनेजमेंट'}</Text>
+    <View style={styles.card}>
+      <Text style={styles.item}>{language==='en'?'Total shops':'कुल दुकानें'}: {businessData.shops.length}</Text>
+      <Text>{language==='en'?'Active':'चालू'}: {businessData.activeCount} | {language==='en'?'Inactive':'बंद'}: {businessData.inactiveCount}</Text>
+    </View>
+    <Text style={styles.title}>{language==='en'?'Add a new shop':'नई दुकान जोड़ें'}</Text>
+    {field(newBusinessShopName,setNewBusinessShopName,language==='en'?'Shop name':'दुकान का नाम')}
+    {field(newBusinessShopAddress,setNewBusinessShopAddress,language==='en'?'Shop address':'दुकान का पता')}
+    {button(language==='en'?'Add shop':'नई दुकान जोड़ें',addBusinessShop,true,businessLoading)}
+    {button(language==='en'?'Refresh shops':'दुकानें रिफ्रेश करें',()=>loadBusinessSummary(),false,businessLoading)}
+    <Text style={styles.title}>{language==='en'?'All shops':'सभी दुकानें'}</Text>
+    {businessData.shops.map(shop=><View style={styles.card} key={shop.id}>
+      <Text style={styles.item}>{shop.shop_number}. {shop.name}</Text>
+      <Text>{shop.address||'-'}</Text>
+      <Text>{language==='en'?'Status':'स्थिति'}: {shop.is_active?(language==='en'?'Active':'चालू'):(language==='en'?'Inactive':'बंद')}</Text>
+      {button(shop.is_active?(language==='en'?'Deactivate':'दुकान बंद करें'):(language==='en'?'Activate':'दुकान चालू करें'),()=>toggleBusinessShop(shop),false,businessLoading)}
+    </View>)}
+    <Text style={styles.title}>{language==='en'?'Assign orders to shops':'ऑर्डर को दुकान से जोड़ें'}</Text>
+    {data.orders.filter(order=>!['Delivered','Cancelled'].includes(order.status)).map(order=>{
+      const link=businessData.orderLinks.find(item=>String(item.order_id)===String(order.id));
+      return <View style={styles.card} key={`business-order-${order.id}`}>
+        <Text style={styles.item}>#{order.id} · {order.customer||'-'}</Text>
+        <Text>{language==='en'?'Current shop':'अभी जुड़ी दुकान'}: {businessData.shops.find(shop=>shop.id===link?.shop_id)?.name||(language==='en'?'Not assigned':'नहीं जुड़ी')}</Text>
+        <Text style={styles.muted}>{language==='en'?'Select a shop:':'दुकान चुनें:'}</Text>
+        <View style={styles.actionRow}>{businessData.shops.filter(shop=>shop.is_active).map(shop=>button(shop.name,()=>assignOrderToBusinessShop(order.id,shop.id),false,businessLoading))}</View>
+      </View>;
+    })}
+    {button(language==='en'?'Back to Admin Panel':'एडमिन पैनल पर वापस जाएँ',()=>setScreen('admin'),true)}
+  </ScrollView>
+)}
+
+{screen === 'accounting' && (
+  <ScrollView style={styles.body}>
+    <Text style={styles.title}>{language === 'en' ? 'Full Accounts' : 'पूरा हिसाब-किताब'}</Text>
+    <View style={styles.card}>
+      <Text>{language==='en'?'Shop sales':'कुल दुकान बिक्री'}: {money(businessData.totals.shopGross)}</Text>
+      <Text>{language==='en'?'Shopkeepers 97%':'दुकानदार 97%'}: {money(businessData.totals.shopkeeper)}</Text>
+      <Text>{language==='en'?'BILJEO commission 3%':'BILJEO कमीशन 3%'}: {money(businessData.totals.platform)}</Text>
+      <Text>{language==='en'?'Received from shops':'दुकानों से प्राप्त'}: {money(businessData.totals.platformPaid)}</Text>
+      <Text style={styles.statusText}>{language==='en'?'Outstanding':'दुकानों से बाकी'}: {money(businessData.totals.platformOutstanding)}</Text>
+      <Text>{language==='en'?'Delivery charges':'कुल डिलीवरी चार्ज'}: {money(businessData.totals.deliveryGross)}</Text>
+      <Text>{language==='en'?'Delivery persons 90%':'डिलीवरी बॉय 90%'}: {money(businessData.totals.deliveryPerson)}</Text>
+      <Text>{language==='en'?'BILJEO delivery 10%':'BILJEO डिलीवरी 10%'}: {money(businessData.totals.deliveryPlatform)}</Text>
+    </View>
+    <Text style={styles.title}>{language==='en'?'Shop-wise accounts and payments':'दुकान के हिसाब और जमा भुगतान'}</Text>
+    {businessData.shops.map(shop=>{
+      const totals=businessData.shopTotals[shop.id]||{};
+      return <View style={styles.card} key={shop.id}>
+        <Text style={styles.item}>{shop.shop_number}. {shop.name}</Text>
+        <Text>{language==='en'?'Sales':'कुल बिक्री'}: {money(totals.shopGross)}</Text>
+        <Text>{language==='en'?'Shopkeeper 97%':'दुकानदार 97%'}: {money(totals.shopkeeper)}</Text>
+        <Text>BILJEO 3%: {money(totals.platform)}</Text>
+        <Text>{language==='en'?'Paid':'जमा'}: {money(totals.platformPaid)}</Text>
+        <Text style={styles.statusText}>{language==='en'?'Outstanding':'बाकी'}: {money(totals.platformOutstanding)}</Text>
+        <Text>{language==='en'?'Delivery charges':'डिलीवरी चार्ज'}: {money(totals.deliveryGross)}</Text>
+        <Text>{language==='en'?'Delivery person 90%':'डिलीवरी बॉय 90%'}: {money(totals.deliveryPerson)}</Text>
+        <Text>{language==='en'?'BILJEO delivery 10%':'BILJEO डिलीवरी 10%'}: {money(totals.deliveryPlatform)}</Text>
+        <Text style={styles.editLabel}>{language==='en'?'Record commission payment received':'कमीशन भुगतान जमा करें'}</Text>
+        <TextInput value={String(businessPaymentDrafts[shop.id]||'')} onChangeText={value=>setBusinessPaymentDrafts(prev=>({...prev,[shop.id]:value}))} placeholder={language==='en'?'Amount received ₹':'प्राप्त राशि ₹'} keyboardType="decimal-pad" style={styles.input}/>
+        {button(language==='en'?'Save payment':'भुगतान जमा करें',()=>recordBusinessPayment(shop),false,businessLoading)}
+      </View>;
+    })}
+    <Text style={styles.title}>{language==='en'?'Recent account entries':'हाल के हिसाब की एंट्री'}</Text>
+    {businessData.entries.slice(0,30).map(entry=><View style={styles.card} key={entry.id}>
+      <Text style={styles.item}>{entry.entry_type==='delivery'?(language==='en'?'Delivery':'डिलीवरी'):(language==='en'?'Shop sale':'दुकान बिक्री')} · {money(entry.gross_amount)}</Text>
+      <Text>{language==='en'?'Date':'तारीख'}: {entry.entry_date?new Date(entry.entry_date).toLocaleString():'-'}</Text>
+      {entry.entry_type==='delivery'?<Text>{language==='en'?'Delivery person':'डिलीवरी बॉय'}: {money(entry.delivery_person_amount)} | BILJEO: {money(entry.delivery_platform_amount)}</Text>:<Text>{language==='en'?'Shopkeeper':'दुकानदार'}: {money(entry.shopkeeper_amount)} | BILJEO: {money(entry.platform_amount)}</Text>}
+    </View>)}
+    {button(language==='en'?'Refresh accounts':'हिसाब रिफ्रेश करें',()=>loadBusinessSummary(),false,businessLoading)}
+    {button(language==='en'?'Back to Admin Panel':'एडमिन पैनल पर वापस जाएँ',()=>setScreen('admin'),true)}
+  </ScrollView>
+)}
+
 {screen === 'admin' && (
   <ScrollView style={styles.body}>
     <Text style={styles.title}>{t('adminPanel')}</Text>
@@ -2345,6 +2923,8 @@ return (
     </View>
 
     {button(t('refreshOrders'), () => loadAdminOrders(), true, loading)}
+    {button(language === 'en' ? 'Shop Management' : 'दुकान मैनेजमेंट', openShopManagement, true, businessLoading)}
+    {button(language === 'en' ? 'Full Accounts' : 'पूरा हिसाब-किताब', openAccounting, true, businessLoading)}
 
     <Text style={styles.title}>{t('adminOrders')}</Text>
 
