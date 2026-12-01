@@ -909,26 +909,55 @@ window.toggleOffer=async(encodedId,active)=>{
 
 $('refreshOffers').onclick=loadOffers;
 
-/* WEB ADMIN: SHOP MANAGEMENT + ACCOUNTING */
+/* WEB ADMIN: SERVER-BACKED SHOP MANAGEMENT + ACCOUNTING */
 const SHOP_KEY='rs_web_admin_shops_v1';
 const PAYMENT_KEY='rs_web_admin_payments_v1';
 const readLocal=(key)=>{try{return JSON.parse(localStorage.getItem(key)||'[]')}catch{return []}};
 const writeLocal=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
-function loadShops(){
- const shops=readLocal(SHOP_KEY);
- $('shopsList').innerHTML=shops.length?shops.map((s,i)=>`
- <article class="product"><div class="product-info"><b>${esc(s.name)}</b><p>${esc(s.address||'पता नहीं दिया')}</p>
- <button class="danger" onclick="removeLocalShop(${i})">हटाएँ</button></div></article>`).join(''):'<p class="muted">अभी दुकानें नहीं जोड़ी गई हैं।</p>';
- $('shopsMsg').textContent='दुकान सूची इसी ब्राउज़र में सेव होती है; सर्वर पर नहीं।';
+let serverShops=[];
+async function loadShops(){
+ $('shopsMsg').textContent='सर्वर से दुकान सूची लोड हो रही है…';
+ try{
+  let d=await api('/api/admin/shops',{headers:headers()});
+  serverShops=d.shops||[];
+  // पुराने ब्राउज़र में रखी सूची को पहली बार सर्वर पर स्थानांतरित करें।
+  const legacy=readLocal(SHOP_KEY);
+  if(serverShops.length===0 && legacy.length){
+   for(const s of legacy){
+    try{await api('/api/admin/shops',{method:'POST',headers:headers(),body:JSON.stringify({name:s.name,address:s.address||''})});}
+    catch(e){if(!/पहले से मौजूद/.test(e.message))throw e;}
+   }
+   d=await api('/api/admin/shops',{headers:headers()});
+   serverShops=d.shops||[];
+   localStorage.removeItem(SHOP_KEY);
+  }
+  $('shopsList').innerHTML=serverShops.length?serverShops.map(s=>`
+   <article class="product"><div class="product-info"><b>${esc(s.name)}</b><p>${esc(s.address||'पता नहीं दिया')}</p>
+   <button class="danger" onclick="removeServerShop('${encodeURIComponent(s.id)}')">हटाएँ</button></div></article>`).join(''):'<p class="muted">अभी दुकानें नहीं जोड़ी गई हैं।</p>';
+  $('shopsMsg').textContent='दुकान सूची Supabase सर्वर पर सेव है; दूसरे ब्राउज़र और मोबाइल से भी मिलेगी।';
+  $('shopsMsg').className='msg good';
+ }catch(e){
+  $('shopsMsg').textContent='दुकान सूची सर्वर से नहीं आई: '+e.message;
+  $('shopsMsg').className='msg';
+ }
 }
-window.removeLocalShop=(i)=>{const a=readLocal(SHOP_KEY);a.splice(i,1);writeLocal(SHOP_KEY,a);loadShops()};
-$('addShopBtn').onclick=()=>{
+window.removeServerShop=async encodedId=>{
+ if(!confirm('इस दुकान को सूची से हटाना है?'))return;
+ try{
+  await api('/api/admin/shops/'+decodeURIComponent(encodedId),{method:'DELETE',headers:headers()});
+  await loadShops();
+ }catch(e){$('shopsMsg').textContent='दुकान नहीं हटाई गई: '+e.message;}
+};
+$('addShopBtn').onclick=async()=>{
  const name=$('newShopName').value.trim(),address=$('newShopAddress').value.trim();
  if(!name){$('shopsMsg').textContent='दुकान का नाम लिखें।';return;}
- const a=readLocal(SHOP_KEY);
- if(a.some(x=>x.name.toLowerCase()===name.toLowerCase())){$('shopsMsg').textContent='यह दुकान पहले से मौजूद है।';return;}
- a.push({name,address,created_at:new Date().toISOString()});writeLocal(SHOP_KEY,a);
- $('newShopName').value='';$('newShopAddress').value='';loadShops();
+ $('addShopBtn').disabled=true;
+ try{
+  await api('/api/admin/shops',{method:'POST',headers:headers(),body:JSON.stringify({name,address})});
+  $('newShopName').value='';$('newShopAddress').value='';
+  await loadShops();
+ }catch(e){$('shopsMsg').textContent=e.message;}
+ finally{$('addShopBtn').disabled=false;}
 };
 $('refreshShops').onclick=loadShops;
 
