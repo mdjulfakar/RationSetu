@@ -72,6 +72,7 @@ button.gray{background:#667085}
 <button class="light" data-tab="orders" id="tabOrders">ऑर्डर / Orders</button>
 <button class="light" data-tab="offers" id="tabOffers">ऑफर / Offers</button>
 <button class="light" data-tab="shop" id="tabShop">दुकान की लोकेशन</button>
+<button class="light" data-tab="business" id="tabBusiness">Business / सभी दुकानों का हिसाब</button>
 </div>
 </div>
 
@@ -182,6 +183,43 @@ button.gray{background:#667085}
 <div id="saveMsg" class="msg"></div>
 </div>
 </section>
+
+<section id="businessTab" class="hidden">
+  <div class="box">
+    <h2>Business Panel — अलग दुकानों का हिसाब</h2>
+    <p class="muted">यह पैनल ग्राहक Products, ग्राहक रेट, ऑर्डर और बिल से पूरी तरह अलग है। यहाँ के रेट और कमीशन ग्राहक को नहीं दिखते।</p>
+    <div id="businessTotals" class="muted">कुल हिसाब लोड हो रहा है…</div>
+    <button class="light" id="businessRefresh">सभी दुकानों का हिसाब रिफ्रेश करें</button>
+    <div id="businessShops"></div>
+    <div id="businessMsg" class="msg"></div>
+  </div>
+  <div class="box">
+    <h2>अलग बिज़नेस रेट जोड़ें</h2>
+    <label>दुकान</label><select id="businessRateShop"></select>
+    <label>सामान / सेवा</label><input id="businessRateName" maxlength="160" placeholder="सामान या सेवा का नाम">
+    <div class="row">
+      <div><label>यूनिट</label><input id="businessRateUnit" placeholder="किलो / पीस / सेवा"></div>
+      <div><label>अलग रेट (₹)</label><input id="businessRatePrice" type="number" min="0" step="0.01"></div>
+    </div>
+    <button id="businessRateSave">अलग रेट सेव करें</button>
+    <div id="businessRateMsg" class="msg"></div>
+    <div id="businessRates"></div>
+  </div>
+  <div class="box">
+    <h2>नया बिज़नेस हिसाब दर्ज करें</h2>
+    <label>दुकान</label><select id="businessEntryShop"></select>
+    <label>हिसाब का प्रकार</label>
+    <select id="businessEntryType">
+      <option value="shop_sale">दुकान की बिक्री — 97% दुकान / 3% प्लेटफॉर्म</option>
+      <option value="delivery">डिलीवरी कमाई — 90% डिलीवरी बॉय / 10% प्लेटफॉर्म</option>
+    </select>
+    <label>कुल राशि (₹)</label><input id="businessEntryAmount" type="number" min="0.01" step="0.01">
+    <label>नोट (वैकल्पिक)</label><textarea id="businessEntryNote"></textarea>
+    <button id="businessEntrySave">हिसाब सेव करें</button>
+    <div id="businessEntryMsg" class="msg"></div>
+    <div id="businessEntries"></div>
+  </div>
+</section>
 </section>
 </main>
 
@@ -214,7 +252,7 @@ async function api(path,opt={}){
 }
 
 function showTab(tab){
-  ['products','orders','offers','shop'].forEach(name=>{
+  ['products','orders','offers','shop','business'].forEach(name=>{
     $(name+'Tab').classList.toggle('hidden',name!==tab);
 
     $('tab'+name[0].toUpperCase()+name.slice(1))
@@ -227,6 +265,7 @@ function showTab(tab){
   if(tab==='products')loadProducts();
   if(tab==='orders')loadOrders();
   if(tab==='offers')loadOffers();
+  if(tab==='business')loadBusinessPanel();
 }
 
 document.querySelectorAll('[data-tab]').forEach(b=>{
@@ -903,6 +942,136 @@ $('save').onclick=async()=>{
 };
 
 view();
+</script>
+<script>
+
+/* SEPARATE BUSINESS PANEL — uses only rationsetu_business_* tables */
+const businessApi = async (path, options = {}) => {
+  const response = await fetch(API + path, {
+    ...options,
+    headers: {
+      'Authorization': 'Bearer ' + token,
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response.ok || data.success === false) {
+    throw new Error(data.message || 'Business panel request failed');
+  }
+  return data;
+};
+
+let businessShopCache = [];
+
+async function loadBusinessPanel() {
+  $('businessMsg').textContent = 'सभी दुकानों का अलग हिसाब लोड हो रहा है…';
+  try {
+    const data = await businessApi('/api/admin/business/summary');
+    businessShopCache = data.shops || [];
+    const totals = data.totals || {};
+    $('businessTotals').innerHTML =
+      '<b>तीनों दुकानों का कुल अलग बिज़नेस हिसाब</b><br>' +
+      'कुल दर्ज राशि: ₹' + Number(totals.gross || 0).toFixed(2) + '<br>' +
+      'दुकान मालिकों का हिस्सा (97%): ₹' + Number(totals.shopkeeper || 0).toFixed(2) + '<br>' +
+      'RationSetu दुकान बिक्री हिस्सा (3%): ₹' + Number(totals.platform || 0).toFixed(2) + '<br>' +
+      'डिलीवरी बॉय हिस्सा (90%): ₹' + Number(totals.deliveryPerson || 0).toFixed(2) + '<br>' +
+      'RationSetu डिलीवरी हिस्सा (10%): ₹' + Number(totals.deliveryPlatform || 0).toFixed(2);
+    $('businessShops').innerHTML = businessShopCache.map(shop => {
+      const entries = (data.entries || []).filter(item => String(item.shop_id) === String(shop.id));
+      const gross = entries.reduce((sum, item) => sum + Number(item.gross_amount || 0), 0);
+      return '<article class="product"><div class="product-info">' +
+        '<b>' + esc(shop.name) + '</b><p>' + esc(shop.address || 'पता सेट नहीं') + '</p>' +
+        '<p>इस दुकान का दर्ज कुल हिसाब: ₹' + gross.toFixed(2) + '</p>' +
+        '<p class="muted">अलग हिसाब रिकॉर्ड: ' + entries.length + '</p>' +
+        '<div class="row"><input id="businessShopName' + esc(shop.id) + '" value="' + esc(shop.name) + '" aria-label="दुकान का नाम">' +
+        '<input id="businessShopAddress' + esc(shop.id) + '" value="' + esc(shop.address || '') + '" placeholder="दुकान का पता">' +
+        '<button class="light" onclick="saveBusinessShop(\\'' + esc(shop.id) + '\\')">दुकान अपडेट</button></div></div></article>';
+    }).join('') || '<p>पहले Supabase में नया बिज़नेस सेटअप चलाएँ।</p>';
+    const options = businessShopCache.map(shop => '<option value="' + esc(shop.id) + '">' + esc(shop.name) + '</option>').join('');
+    $('businessRateShop').innerHTML = options;
+    $('businessEntryShop').innerHTML = options;
+    $('businessEntries').innerHTML = (data.entries || []).slice(0, 40).map(item =>
+      '<article class="order"><b>₹' + Number(item.gross_amount || 0).toFixed(2) + '</b>' +
+      '<p>' + esc(item.entry_type === 'delivery' ? 'डिलीवरी हिसाब' : 'दुकान बिक्री') +
+      ' | ' + esc(item.entry_date) + '</p><p>' + esc(item.note || '') + '</p></article>'
+    ).join('') || '<p class="muted">अभी कोई बिज़नेस हिसाब दर्ज नहीं है।</p>';
+    await loadBusinessRates();
+    $('businessMsg').textContent = '';
+  } catch (error) {
+    $('businessMsg').textContent = 'Business panel उपलब्ध नहीं: ' + error.message +
+      ' — पहले अलग business migration Supabase में लागू करें।';
+  }
+}
+
+window.saveBusinessShop = async id => {
+  try {
+    await businessApi('/api/admin/business/shops/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name: $('businessShopName' + id).value.trim(),
+        address: $('businessShopAddress' + id).value.trim()
+      })
+    });
+    $('businessMsg').textContent = 'दुकान की जानकारी अपडेट हो गई।';
+    await loadBusinessPanel();
+  } catch (error) {
+    $('businessMsg').textContent = error.message;
+  }
+};
+
+async function loadBusinessRates() {
+  const data = await businessApi('/api/admin/business/rates');
+  $('businessRates').innerHTML = (data.rates || []).map(rate =>
+    '<article class="order"><b>' + esc(rate.name) + '</b><p>अलग रेट: ₹' +
+    Number(rate.price || 0).toFixed(2) + ' / ' + esc(rate.unit || '—') +
+    '</p><p class="muted">यह ग्राहक Products रेट से अलग है।</p></article>'
+  ).join('') || '<p class="muted">अभी कोई अलग बिज़नेस रेट नहीं है।</p>';
+}
+
+$('businessRefresh').onclick = loadBusinessPanel;
+$('businessRateSave').onclick = async () => {
+  try {
+    await businessApi('/api/admin/business/rates', {
+      method: 'POST',
+      body: JSON.stringify({
+        shop_id: $('businessRateShop').value,
+        name: $('businessRateName').value.trim(),
+        unit: $('businessRateUnit').value.trim(),
+        price: $('businessRatePrice').value
+      })
+    });
+    $('businessRateName').value = '';
+    $('businessRateUnit').value = '';
+    $('businessRatePrice').value = '';
+    $('businessRateMsg').textContent = 'अलग बिज़नेस रेट सेव हो गया।';
+    await loadBusinessRates();
+  } catch (error) {
+    $('businessRateMsg').textContent = error.message;
+  }
+};
+
+$('businessEntrySave').onclick = async () => {
+  try {
+    await businessApi('/api/admin/business/entries', {
+      method: 'POST',
+      body: JSON.stringify({
+        shop_id: $('businessEntryShop').value,
+        entry_type: $('businessEntryType').value,
+        gross_amount: $('businessEntryAmount').value,
+        note: $('businessEntryNote').value.trim()
+      })
+    });
+    $('businessEntryAmount').value = '';
+    $('businessEntryNote').value = '';
+    $('businessEntryMsg').textContent = 'अलग बिज़नेस हिसाब सेव हो गया।';
+    await loadBusinessPanel();
+  } catch (error) {
+    $('businessEntryMsg').textContent = error.message;
+  }
+};
+
 </script>
 </body>
 </html>
