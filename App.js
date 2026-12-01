@@ -844,7 +844,7 @@ function changeQuantity(id, difference) {
       item.address.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
       String(item.pinCode || '') === nextAddress.pinCode
     ) || (homeAddressMatches
-      ? {id: selectedAddressId || 'home', address: profileAddress.trim(), pinCode: profilePinCode}
+      ? {id: 'home', address: profileAddress.trim(), pinCode: profilePinCode}
       : null);
     if (duplicateAddress) {
       setSelectedAddressId(duplicateAddress.id);
