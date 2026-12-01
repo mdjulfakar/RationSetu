@@ -1026,7 +1026,8 @@ function renderShopAccounts(){
    <p>उत्पाद बिक्री: ${money2(sales)}</p>
    <p>RationSetu का 3%: ${money2(due)}</p>
    <p>दुकान से दर्ज भुगतान: ${money2(paid)}</p>
-   <p><b>${balance>=0?'बाकी देना है':'अग्रिम जमा'}: ${money2(Math.abs(balance))}</b></p>
+   <p><b>${balance>=0?'दुकान से लेना बाकी':'अग्रिम जमा'}: ${money2(Math.abs(balance))}</b></p>
+   <p class="muted">${balance<0?'यह जमा राशि अगले Delivered ऑर्डरों के 3% कमीशन में अपने-आप समायोजित होगी।':'भुगतान दर्ज होने पर यह रकम बकाया से घटेगी।'}</p>
   </article>`;
  }).join(''):'<p class="muted">पहले दुकान मैनेजमेंट में दुकान जोड़ें।</p>';
  const opts='<option value="">दुकान चुनें</option>'+serverShops.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
