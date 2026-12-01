@@ -1059,12 +1059,11 @@ function changeQuantity(id, difference) {
 
       const customerName = profileName.trim();
       const customerPhone = profilePhone.trim();
-      const customerPin = customerOrderPin;
       const selectedSavedAddress = savedAddresses.find(item => item.id === selectedAddressId);
       const customerAddress = useAlternateAddress
         ? deliveryAddress.trim()
         : selectedSavedAddress?.address || profileAddress.trim();
-      const customerOrderPin = selectedSavedAddress?.pinCode || profilePinCode.trim();
+      const customerPin = selectedSavedAddress?.pinCode || profilePinCode.trim();
 
       if (!customerName) {
         Alert.alert(t('infoIncomplete'), t('fillName'));
