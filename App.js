@@ -1128,7 +1128,7 @@ function changeQuantity(id, difference) {
       const customerAddress = useAlternateAddress
         ? deliveryAddress.trim()
         : selectedSavedAddress?.address || profileAddress.trim();
-      const customerPin = selectedSavedAddress?.pinCode || profilePinCode.trim();
+      const customerPin = useAlternateAddress ? deliveryPinCode.trim() : (selectedSavedAddress?.pinCode || profilePinCode.trim());
 
       if (!customerName) {
         Alert.alert(t('infoIncomplete'), t('fillName'));
@@ -1190,47 +1190,40 @@ function changeQuantity(id, difference) {
 
       try {
 
+const cleanPhone = customerPhone.replace(/\\D/g, '');
+const cleanAddress = customerAddress.trim().toLowerCase().replace(/\\s+/g, ' ');
+const addressLocationKey =
+  `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
+
+const savedLocationText = await AsyncStorage.getItem(addressLocationKey);
+let savedLocation = null;
+
+if (savedLocationText) {
+  try {
+    savedLocation = JSON.parse(savedLocationText);
+  } catch (error) {
+    savedLocation = null;
+  }
+}
+
 let customerLocation;
-
-if (useAlternateAddress) {
-  customerLocation = await getCustomerLocation();
+if (
+  savedLocation &&
+  Number.isFinite(Number(savedLocation.customer_lat)) &&
+  Number.isFinite(Number(savedLocation.customer_lng)) &&
+  savedLocation.customer_lat !== null &&
+  savedLocation.customer_lng !== null
+) {
+  customerLocation = {
+    customer_lat: Number(savedLocation.customer_lat),
+    customer_lng: Number(savedLocation.customer_lng),
+  };
 } else {
-  const cleanPhone = customerPhone.replace(/\D/g, '');
-  const cleanAddress = customerAddress.trim().toLowerCase().replace(/\s+/g, ' ');
-
-  const homeLocationKey =
-    `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
-
-  const savedLocationText = await AsyncStorage.getItem(homeLocationKey);
-  let savedLocation = null;
-
-  if (savedLocationText) {
-    try {
-      savedLocation = JSON.parse(savedLocationText);
-    } catch (error) {
-      savedLocation = null;
-    }
-  }
-
-  if (
-    savedLocation &&
-    Number.isFinite(Number(savedLocation.customer_lat)) &&
-    Number.isFinite(Number(savedLocation.customer_lng)) &&
-    savedLocation.customer_lat !== null &&
-    savedLocation.customer_lng !== null
-  ) {
-    customerLocation = {
-      customer_lat: Number(savedLocation.customer_lat),
-      customer_lng: Number(savedLocation.customer_lng),
-    };
-  } else {
-    customerLocation = await getCustomerLocation();
-
-    await AsyncStorage.setItem(
-      homeLocationKey,
-      JSON.stringify(customerLocation),
-    );
-  }
+  customerLocation = await getCustomerLocation();
+  await AsyncStorage.setItem(
+    addressLocationKey,
+    JSON.stringify(customerLocation),
+  );
 }
 
 
