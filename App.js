@@ -2116,9 +2116,9 @@ return (
             <View style={styles.card}>
               <Text style={styles.item}>{profileName || '-'}</Text>
               <Text>{profilePhone || '-'}</Text>
-              <Text>{profileAddress || '-'}</Text>
+              <Text>{savedAddresses.find(item => item.id === selectedAddressId)?.address || profileAddress || '-'}</Text>
               <Text>
-                {language === 'en' ? 'PIN Code' : 'पिन कोड'}: {profilePinCode || '-'}
+                {language === 'en' ? 'PIN Code' : 'पिन कोड'}: {savedAddresses.find(item => item.id === selectedAddressId)?.pinCode || profilePinCode || '-'}
               </Text>
             </View>
 
@@ -2267,6 +2267,20 @@ return (
             <Text>{item.address}</Text>
             <Text style={styles.muted}>PIN: {item.pinCode || profilePinCode || '-'}</Text>
             {selectedAddressId === item.id ? <Text style={styles.statusText}>✓ {language === 'en' ? 'Selected' : 'चुना गया'}</Text> : null}
+            {button(language === 'en' ? 'Save GPS for this address' : 'इस पते की GPS लोकेशन सेव करें', async () => {
+              try {
+                const cleanPhone = profilePhone.replace(/\D/g, '');
+                const cleanAddress = item.address.trim().toLowerCase().replace(/\s+/g, ' ');
+                const location = await getCustomerLocation();
+                await AsyncStorage.setItem(
+                  `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`,
+                  JSON.stringify(location),
+                );
+                Alert.alert(language === 'en' ? 'Location Saved' : 'लोकेशन सेव हो गई', item.label || item.address);
+              } catch (error) {
+                Alert.alert(language === 'en' ? 'Location Error' : 'लोकेशन की समस्या', error.message);
+              }
+            })}
           </TouchableOpacity>
         ))}
         <Text style={styles.editLabel}>{language === 'en' ? 'Add another address' : 'एक और पता जोड़ें'}</Text>
