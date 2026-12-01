@@ -1,11 +1,12 @@
 
-name: Build RationSetu Release APK
+name: Build BILJEO Release APK
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
+      - feature/dec-2026-nine-updates
 
 jobs:
   build:
@@ -41,7 +42,7 @@ jobs:
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: RationSetu-Release-APK
+          name: BILJEO-Release-APK
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
