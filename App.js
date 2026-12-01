@@ -16,6 +16,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import {ExpoSpeechRecognitionModule} from 'expo-speech-recognition';
 
 const API_BASE_URL = 'https://rationsetu-service.onrender.com';
 const KEY = 'rationsetu_v1';
@@ -451,6 +452,53 @@ export default function App() {
   const [newOfferImage, setNewOfferImage] = useState(null);
   const [editingOfferId, setEditingOfferId] = useState('');
   const [search, setSearch] = useState('');
+  const [isVoiceSearching, setIsVoiceSearching] = useState(false);
+
+  useEffect(() => {
+    const resultListener = ExpoSpeechRecognitionModule.addListener('result', event => {
+      const transcript = event?.results?.[0]?.transcript;
+      if (transcript) setSearch(String(transcript).trim());
+      if (event?.isFinal) setIsVoiceSearching(false);
+    });
+    const endListener = ExpoSpeechRecognitionModule.addListener('end', () => setIsVoiceSearching(false));
+    const errorListener = ExpoSpeechRecognitionModule.addListener('error', event => {
+      setIsVoiceSearching(false);
+      Alert.alert(
+        language === 'en' ? 'Voice search unavailable' : 'वॉइस सर्च उपलब्ध नहीं',
+        event?.message || (language === 'en' ? 'Please try typing the product name.' : 'कृपया सामान का नाम टाइप करके खोजें।'),
+      );
+    });
+    return () => {
+      resultListener.remove();
+      endListener.remove();
+      errorListener.remove();
+    };
+  }, [language]);
+
+  async function startVoiceSearch() {
+    try {
+      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+        Alert.alert(language === 'en' ? 'Not available' : 'उपलब्ध नहीं', language === 'en' ? 'Speech recognition is not available on this device.' : 'इस फोन में वॉइस पहचान की सुविधा उपलब्ध नहीं है।');
+        return;
+      }
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(language === 'en' ? 'Microphone permission' : 'माइक्रोफोन अनुमति', language === 'en' ? 'Allow microphone and speech recognition permission to use voice search.' : 'वॉइस सर्च के लिए माइक्रोफोन और स्पीच पहचान की अनुमति दें।');
+        return;
+      }
+      setIsVoiceSearching(true);
+      ExpoSpeechRecognitionModule.start({
+        lang: language === 'en' ? 'en-IN' : 'hi-IN',
+        interimResults: true,
+        maxAlternatives: 1,
+        continuous: false,
+      });
+    } catch (error) {
+      setIsVoiceSearching(false);
+      Alert.alert(language === 'en' ? 'Voice search error' : 'वॉइस सर्च में समस्या', error.message);
+    }
+  }
+
   const [cancellationOrder, setCancellationOrder] = useState(null);
   const [cancellationReason, setCancellationReason] = useState('');
 
@@ -1882,7 +1930,10 @@ return (
           <Text style={styles.errorText}>{apiError}</Text>
         ) : null}
 
-        {field(search, setSearch, t('search'))}
+        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+          <View style={{flex: 1}}>{field(search, setSearch, t('search'))}</View>
+          {button(isVoiceSearching ? (language === 'en' ? 'Listening…' : 'सुन रहा है…') : (language === 'en' ? '🎙 Voice' : '🎙 बोलकर खोजें'), startVoiceSearch, false, isVoiceSearching)}
+        </View>
 
         <Text style={styles.serviceAreaText}>
           {language === 'en'
