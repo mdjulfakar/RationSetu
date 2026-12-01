@@ -30,7 +30,11 @@
         "expo-speech-recognition",
         {
           "microphonePermission": "BILJEO को सामान खोजने के लिए माइक्रोफोन इस्तेमाल करने की अनुमति दें।",
-          "speechRecognitionPermission": "BILJEO को आवाज़ से सामान खोजने की अनुमति दें।"
+          "speechRecognitionPermission": "BILJEO को आवाज़ से सामान खोजने की अनुमति दें।",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.tts"
+          ]
         }
       ]
     ]
