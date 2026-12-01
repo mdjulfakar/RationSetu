@@ -482,9 +482,18 @@ export default function App() {
         Alert.alert(language === 'en' ? 'Not available' : 'उपलब्ध नहीं', language === 'en' ? 'Speech recognition is not available on this device.' : 'इस फोन में वॉइस पहचान की सुविधा उपलब्ध नहीं है।');
         return;
       }
-      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      const permission = await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync();
       if (!permission.granted) {
-        Alert.alert(language === 'en' ? 'Microphone permission' : 'माइक्रोफोन अनुमति', language === 'en' ? 'Allow microphone and speech recognition permission to use voice search.' : 'वॉइस सर्च के लिए माइक्रोफोन और स्पीच पहचान की अनुमति दें।');
+        Alert.alert(
+          language === 'en' ? 'Microphone permission required' : 'माइक्रोफोन की अनुमति जरूरी है',
+          language === 'en'
+            ? 'Allow microphone access in Android settings to use voice search.'
+            : 'बोलकर खोजने के लिए फोन की सेटिंग्स में BILJEO का माइक्रोफोन चालू करें।',
+          [
+            {text: language === 'en' ? 'Cancel' : 'रद्द करें', style: 'cancel'},
+            {text: language === 'en' ? 'Open Settings' : 'सेटिंग्स खोलें', onPress: () => Linking.openSettings()},
+          ],
+        );
         return;
       }
       setIsVoiceSearching(true);
