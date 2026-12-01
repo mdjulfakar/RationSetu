@@ -1449,6 +1449,59 @@ app.post("/api/admin/config", requireAdmin, async (req, res) => {
   }
 });
 
+// ================= ADMIN: SERVER-BACKED SHOP MANAGEMENT =================
+
+app.get("/api/admin/shops", requireAdmin, async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from("rationsetu_shops")
+      .select("*")
+      .order("created_at", { ascending: true });
+    if (error) return res.status(500).json({ success: false, message: error.message });
+    return res.json({ success: true, shops: data || [] });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.post("/api/admin/shops", requireAdmin, async (req, res) => {
+  try {
+    const name = String(req.body?.name || "").trim();
+    const address = String(req.body?.address || "").trim();
+    if (!name || name.length > 120 || address.length > 500) {
+      return res.status(400).json({ success: false, message: "दुकान का सही नाम और अधिकतम 500 अक्षरों का पता दें।" });
+    }
+    const { data, error } = await supabase
+      .from("rationsetu_shops")
+      .insert({ name, address })
+      .select("*")
+      .single();
+    if (error) {
+      if (error.code === "23505") return res.status(409).json({ success: false, message: "यह दुकान पहले से मौजूद है।" });
+      return res.status(500).json({ success: false, message: error.message });
+    }
+    return res.status(201).json({ success: true, shop: data, message: "दुकान सर्वर पर सेव हो गई।" });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.delete("/api/admin/shops/:id", requireAdmin, async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from("rationsetu_shops")
+      .delete()
+      .eq("id", req.params.id)
+      .select("id")
+      .maybeSingle();
+    if (error) return res.status(500).json({ success: false, message: error.message });
+    if (!data) return res.status(404).json({ success: false, message: "दुकान नहीं मिली।" });
+    return res.json({ success: true, message: "दुकान हटा दी गई।" });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 // ================= APP PRESENCE / HEARTBEAT =================
 
 const presenceClients = new Map();
