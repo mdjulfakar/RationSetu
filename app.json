@@ -2,13 +2,13 @@
   "expo": {
     "name": "BILJEO",
     "slug": "rationsetu",
-    "version": "3.0.0",
+    "version": "3.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/RationSetu_App_Icon.png",
     "android": {
       "package": "in.rationsetu.app",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/RationSetu_App_Icon.png",
         "backgroundColor": "#FFFFFF"
@@ -32,8 +32,7 @@
           "microphonePermission": "BILJEO को सामान खोजने के लिए माइक्रोफोन इस्तेमाल करने की अनुमति दें।",
           "speechRecognitionPermission": "BILJEO को आवाज़ से सामान खोजने की अनुमति दें।",
           "androidSpeechServicePackages": [
-            "com.google.android.googlequicksearchbox",
-            "com.google.android.tts"
+            "com.google.android.googlequicksearchbox"
           ]
         }
       ]
