@@ -1403,7 +1403,7 @@ if (useAlternateAddress) {
         active = false;
         clearInterval(interval);
       };
-    }, [screen, data.orders]);
+    }, [screen]);
 
     async function refreshCustomerOrder(order) {
       if (!order.customerOrderToken) {
