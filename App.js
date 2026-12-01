@@ -479,17 +479,15 @@ export default function App() {
 
   async function startVoiceSearch() {
     try {
-      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
-        Alert.alert(language === 'en' ? 'Not available' : 'उपलब्ध नहीं', language === 'en' ? 'Speech recognition is not available on this device.' : 'इस फोन में वॉइस पहचान की सुविधा उपलब्ध नहीं है।');
-        return;
-      }
+      // Ask for microphone access first so Android registers the permission
+      // even when the phone has no speech-recognition service configured.
       const permission = await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync();
       if (!permission.granted) {
         Alert.alert(
           language === 'en' ? 'Microphone permission required' : 'माइक्रोफोन की अनुमति जरूरी है',
           language === 'en'
-            ? 'Allow microphone access in Android settings to use voice search.'
-            : 'बोलकर खोजने के लिए फोन की सेटिंग्स में BILJEO का माइक्रोफोन चालू करें।',
+            ? 'Allow microphone access for BILJEO in Android app settings, then try again.'
+            : 'Android की ऐप सेटिंग्स में BILJEO का माइक्रोफोन चालू करें, फिर दोबारा कोशिश करें।',
           [
             {text: language === 'en' ? 'Cancel' : 'रद्द करें', style: 'cancel'},
             {text: language === 'en' ? 'Open Settings' : 'सेटिंग्स खोलें', onPress: () => Linking.openSettings()},
@@ -497,16 +495,36 @@ export default function App() {
         );
         return;
       }
+
+      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+        let services = [];
+        try {
+          services = ExpoSpeechRecognitionModule.getSpeechRecognitionServices?.() || [];
+        } catch (_) {}
+        Alert.alert(
+          language === 'en' ? 'Voice search is not set up' : 'वॉइस सर्च सेटअप नहीं है',
+          services.length
+            ? (language === 'en'
+                ? 'No active speech recognition service was found. Enable Google Speech Recognition & Synthesis in Android settings.'
+                : 'फोन में सक्रिय आवाज़ पहचान सेवा नहीं मिली। Android सेटिंग्स में Google Speech Recognition & Synthesis चालू करें।')
+            : (language === 'en'
+                ? 'Install or enable Google Speech Recognition & Synthesis, then try again.'
+                : 'Google Speech Recognition & Synthesis इंस्टॉल या चालू करें, फिर दोबारा कोशिश करें।'),
+        );
+        return;
+      }
+
       setIsVoiceSearching(true);
       ExpoSpeechRecognitionModule.start({
         lang: language === 'en' ? 'en-IN' : 'hi-IN',
         interimResults: true,
-        maxAlternatives: 1,
+        maxAlternatives: 3,
         continuous: false,
+        androidIntentOptions: {EXTRA_LANGUAGE_MODEL: 'web_search'},
       });
     } catch (error) {
       setIsVoiceSearching(false);
-      Alert.alert(language === 'en' ? 'Voice search error' : 'वॉइस सर्च में समस्या', error.message);
+      Alert.alert(language === 'en' ? 'Voice search error' : 'वॉइस सर्च में समस्या', error?.message || String(error));
     }
   }
 
