@@ -2303,26 +2303,50 @@ return (
 
     {screen === 'profile' && (
       <ScrollView style={styles.body}>
-        <Text style={styles.title}>
+{screen === 'settings' && (<>\n        <Text style={styles.title}>
           {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
         </Text>
-        <View style={[styles.row, {justifyContent: 'space-between'}]}>
-          <TouchableOpacity onPress={() => setScreen('settings')}>
-            <Text style={styles.item}>⚙️ {language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text>
+        {[
+          {label: language === 'en' ? 'Settings' : 'सेटिंग्स', target: 'settings'},
+          {label: language === 'en' ? 'My Address' : 'मेरा पता', target: 'addresses'},
+          {label: language === 'en' ? 'Add New Address' : 'नया पता जोड़ें', target: 'addAddress'},
+          {label: language === 'en' ? 'Support' : 'सहायता', target: 'support'},
+          {label: language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में', target: 'about'},
+        ].map((item, index) => (
+          <TouchableOpacity
+            key={item.target}
+            style={[styles.row, {justifyContent: 'space-between'}]}
+            onPress={() => setScreen(item.target)}
+            accessibilityRole="button">
+            <Text style={styles.item}>{item.label}</Text>
+            <Text style={styles.item}>›</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={logoutCustomer}>
-            <Text style={{color: '#b42318', fontWeight: 'bold'}}>
-              {language === 'en' ? 'Logout' : 'लॉगआउट'}
-            </Text>
-          </TouchableOpacity>
-        </View>
+        ))}
+        <TouchableOpacity
+          style={[styles.row, {justifyContent: 'space-between'}]}
+          onPress={logoutCustomer}
+          accessibilityRole="button">
+          <Text style={{color: '#b42318', fontWeight: 'bold'}}>
+            {language === 'en' ? 'Logout' : 'लॉगआउट'}
+          </Text>
+          <Text style={{color: '#b42318', fontWeight: 'bold'}}>›</Text>
+        </TouchableOpacity>
       </ScrollView>
     )}
 
-    {screen === 'settings' && (
+    {['settings', 'addresses', 'addAddress', 'support', 'about'].includes(screen) && (
       <ScrollView style={styles.body}>
-        <Text style={styles.title}>{language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text>
-        <Text style={styles.editLabel}>{language === 'en' ? 'Profile and Addresses' : 'प्रोफाइल और पते'}</Text>
+        <Text style={styles.title}>{
+          screen === 'settings'
+            ? (language === 'en' ? 'Settings' : 'सेटिंग्स')
+            : screen === 'addresses'
+              ? (language === 'en' ? 'My Address' : 'मेरा पता')
+              : screen === 'addAddress'
+                ? (language === 'en' ? 'Add New Address' : 'नया पता जोड़ें')
+                : screen === 'support'
+                  ? (language === 'en' ? 'Support' : 'सहायता')
+                  : (language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में')
+        }</Text>
 
         <Text style={styles.title}>
           {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
@@ -2432,9 +2456,9 @@ return (
           true,
         )}
 
-        <View style={styles.dividerLine} />
+      </>)}        <View style={styles.dividerLine} />
 
-        <Text style={styles.title}>
+{screen === 'addresses' && (<>\n        <Text style={styles.title}>
           {language === 'en' ? 'Saved Addresses' : 'सेव किए गए पते'}
         </Text>
         <Text style={styles.muted}>
@@ -2467,7 +2491,7 @@ return (
             })}
           </View>
         ))}
-        <Text style={styles.editLabel}>{language === 'en' ? 'Add another address' : 'एक और पता जोड़ें'}</Text>
+      </>)}{screen === 'addAddress' && (<>\n        <Text style={styles.editLabel}>{language === 'en' ? 'Add another address' : 'एक और पता जोड़ें'}</Text>
         <TextInput
           value={deliveryAddress}
           onChangeText={setDeliveryAddress}
@@ -2485,7 +2509,7 @@ return (
         />
         {button(language === 'en' ? 'Save this address' : 'यह पता सेव करें', saveAdditionalAddress)}
 
-        <View style={styles.dividerLine} />
+      </>)}{screen === 'addresses' && (<>\n        <View style={styles.dividerLine} />
 
         <Text style={styles.title}>
           {language === 'en' ? 'Delivery Address' : 'डिलीवरी का पता'}
@@ -2528,7 +2552,7 @@ return (
             style={[styles.input, styles.multilineInput]}
           />
         )}
-        <View style={styles.dividerLine} />
+      </>)}{screen === 'settings' && (<>\n        <View style={styles.dividerLine} />
 
         <Text style={styles.title}>
           {language === 'en' ? 'Settings' : 'सेटिंग्स'}
@@ -2555,14 +2579,14 @@ return (
           <Text style={styles.languageText}>English</Text>
           <Text style={styles.languageMark}>{language === 'en' ? '✓' : ''}</Text>
         </TouchableOpacity>
-        <View style={styles.supportBox}>
+      </>)}{screen === 'support' && (<>\n        <View style={styles.supportBox}>
           <Text style={styles.supportTitle}>{t('helpSupport')}</Text>
           {button(t('contactWhatsApp'), openWhatsApp, true)}
           {button(t('callSupport'), callSupport)}
           {button(t('emailSupport'), openSupportEmail)}
           <Text style={styles.supportDetail}>{SUPPORT_EMAIL}</Text>
         </View>
-        <View style={styles.card}>
+      </>)}{screen === 'about' && (<>\n        <View style={styles.card}>
           <Text style={styles.item}>{language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में'}</Text>
           <Text style={styles.muted}>
             {language === 'en'
@@ -2570,8 +2594,7 @@ return (
               : 'BILJEO ग्राहकों को घर पर सामान मंगाने की सुविधा देता है।'}
           </Text>
         </View>
-        {button(language === 'en' ? 'Logout' : 'लॉगआउट', logoutCustomer, true)}
-        {button(language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ', () => setScreen('profile'))}
+      </>)}        {button(language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ', () => setScreen('profile'))}
       </ScrollView>
     )}
 
