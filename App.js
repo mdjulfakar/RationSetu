@@ -414,7 +414,7 @@ export default function App() {
     products: initialProducts,
     orders: [],
     shop: {
-      name: 'RationSetu – राशन सेतु',
+      name: 'BILJEO – बिलेजो',
       phone: '',
       address: 'जटवारा, कुरसाकांटा, अररिया, बिहार',
     },
