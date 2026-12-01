@@ -728,7 +728,7 @@ export default function App() {
         </View>
       ) : (
         <>
-          <Text style={styles.brand}>RationSetu</Text>
+          <Text style={styles.brand}>BILJEO (बिलेजो)</Text>
           <Text style={styles.sub}>{t('tagline')}</Text>
           <Text style={styles.connection}>
             {isOnline ? t('online') : t('offline')}
@@ -2232,12 +2232,12 @@ return (
 
         <View style={styles.card}>
           <Text style={styles.item}>
-            {language === 'en' ? 'About RationSetu' : 'RationSetu के बारे में'}
+            {language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में'}
           </Text>
           <Text style={styles.muted}>
             {language === 'en'
-              ? 'RationSetu helps customers order grocery items for home delivery.'
-              : 'RationSetu ग्राहकों को घर पर सामान मंगाने की सुविधा देता है।'}
+              ? 'BILJEO helps customers order grocery items for home delivery.'
+              : 'BILJEO ग्राहकों को घर पर सामान मंगाने की सुविधा देता है।'}
           </Text>
         </View>
 
