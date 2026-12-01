@@ -440,6 +440,8 @@ export default function App() {
   const [profilePhone, setProfilePhone] = useState('');
   const [profileAddress, setProfileAddress] = useState('');
   const [profilePinCode, setProfilePinCode] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [useAlternateAddress, setUseAlternateAddress] = useState(false);
 
@@ -542,6 +544,13 @@ export default function App() {
           setProfilePhone(profile.phone || '');
           setProfileAddress(profile.address || '');
           setProfilePinCode(profile.pinCode || '');
+          const migratedAddresses = Array.isArray(profile.addresses) && profile.addresses.length
+            ? profile.addresses
+            : profile.address
+              ? [{ id: 'home', label: 'घर', address: profile.address, pinCode: profile.pinCode || '' }]
+              : [];
+          setSavedAddresses(migratedAddresses);
+          setSelectedAddressId(profile.selectedAddressId || (migratedAddresses[0]?.id || ''));
           setName(profile.name || '');
           setPhone(profile.phone || '');
           setAddress(profile.address || '');
@@ -763,6 +772,59 @@ function changeQuantity(id, difference) {
   }
 
   async function saveCustomerProfile() {
+  async function saveAdditionalAddress() {
+    const cleanAddress = deliveryAddress.trim();
+    if (!cleanAddress) {
+      Alert.alert(t('addressIncomplete'), t('fillAddress'));
+      return;
+    }
+    const nextAddress = {
+      id: 'addr-' + Date.now(),
+      label: language === 'en' ? 'Other address' : 'दूसरा पता',
+      address: cleanAddress,
+      pinCode: profilePinCode.trim(),
+    };
+    const nextAddresses = [...savedAddresses, nextAddress];
+    setSavedAddresses(nextAddresses);
+    setSelectedAddressId(nextAddress.id);
+    const profile = {
+      name: profileName.trim(),
+      phone: profilePhone.replace(/\D/g, ''),
+      address: profileAddress.trim(),
+      pinCode: profilePinCode.trim(),
+      addresses: nextAddresses,
+      selectedAddressId: nextAddress.id,
+    };
+    try {
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      setDeliveryAddress('');
+      setUseAlternateAddress(false);
+      Alert.alert(t('success'), language === 'en' ? 'Address saved for future orders.' : 'दूसरा पता भविष्य के ऑर्डर के लिए सेव हो गया।');
+    } catch (error) {
+      Alert.alert(t('updateFailed'), error.message);
+    }
+  }
+
+  async function selectSavedAddress(addressId) {
+    setSelectedAddressId(addressId);
+    const chosen = savedAddresses.find(item => item.id === addressId);
+    if (!chosen) return;
+    const profile = {
+      name: profileName.trim(),
+      phone: profilePhone.replace(/\D/g, ''),
+      address: profileAddress.trim(),
+      pinCode: profilePinCode.trim(),
+      addresses: savedAddresses,
+      selectedAddressId: addressId,
+    };
+    try {
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    } catch (error) {
+      console.log('Selected address save error:', error.message);
+    }
+  }
+
+  async function saveCustomerProfile() {
     const cleanPhone = profilePhone.replace(/\D/g, '');
 
     if (!profileName.trim()) {
@@ -782,6 +844,8 @@ function changeQuantity(id, difference) {
         address: profileAddress.trim(),
         pinCode: profilePinCode.trim(),
       };
+        addresses: savedAddresses.length ? savedAddresses : [{ id: 'home', label: 'घर', address: profileAddress.trim(), pinCode: profilePinCode.trim() }],
+        selectedAddressId: selectedAddressId || 'home',
 
       try {
         await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
@@ -789,6 +853,9 @@ function changeQuantity(id, difference) {
         setPhone(profile.phone);
         setAddress(profile.address);
         setPinCode(profile.pinCode);
+        const nextAddresses = profile.addresses || [{ id: 'home', label: 'घर', address: profile.address, pinCode: profile.pinCode || '' }];
+        setSavedAddresses(nextAddresses);
+        setSelectedAddressId(profile.selectedAddressId || nextAddresses[0]?.id || '');
         Alert.alert(t('success'), t('profileSaved'));
       } catch (error) {
         Alert.alert(t('updateFailed'), error.message);
@@ -992,10 +1059,12 @@ function changeQuantity(id, difference) {
 
       const customerName = profileName.trim();
       const customerPhone = profilePhone.trim();
-      const customerPin = profilePinCode.trim();
+      const customerPin = customerOrderPin;
+      const selectedSavedAddress = savedAddresses.find(item => item.id === selectedAddressId);
       const customerAddress = useAlternateAddress
         ? deliveryAddress.trim()
-        : profileAddress.trim();
+        : selectedSavedAddress?.address || profileAddress.trim();
+      const customerOrderPin = selectedSavedAddress?.pinCode || profilePinCode.trim();
 
       if (!customerName) {
         Alert.alert(t('infoIncomplete'), t('fillName'));
@@ -2130,6 +2199,35 @@ return (
           saveCustomerProfile,
           true,
         )}
+
+        <View style={styles.dividerLine} />
+
+        <Text style={styles.title}>
+          {language === 'en' ? 'Saved Addresses' : 'सेव किए गए पते'}
+        </Text>
+        <Text style={styles.muted}>
+          {language === 'en' ? 'Choose the address to use for the next order.' : 'अगले ऑर्डर के लिए अपना सेव किया हुआ पता चुनें।'}
+        </Text>
+        {savedAddresses.map(item => (
+          <TouchableOpacity
+            key={item.id}
+            style={[styles.card, selectedAddressId === item.id && styles.selectedLanguage]}
+            onPress={() => selectSavedAddress(item.id)}>
+            <Text style={styles.item}>{item.label || (language === 'en' ? 'Saved address' : 'सेव पता')}</Text>
+            <Text>{item.address}</Text>
+            <Text style={styles.muted}>PIN: {item.pinCode || profilePinCode || '-'}</Text>
+            {selectedAddressId === item.id ? <Text style={styles.statusText}>✓ {language === 'en' ? 'Selected' : 'चुना गया'}</Text> : null}
+          </TouchableOpacity>
+        ))}
+        <Text style={styles.editLabel}>{language === 'en' ? 'Add another address' : 'एक और पता जोड़ें'}</Text>
+        <TextInput
+          value={deliveryAddress}
+          onChangeText={setDeliveryAddress}
+          placeholder={language === 'en' ? 'Enter full alternate address' : 'दूसरा पूरा पता लिखें'}
+          multiline
+          style={[styles.input, styles.multilineInput]}
+        />
+        {button(language === 'en' ? 'Save this address' : 'यह पता सेव करें', saveAdditionalAddress)}
 
         <View style={styles.dividerLine} />
 
