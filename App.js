@@ -465,9 +465,12 @@ export default function App() {
     const endListener = ExpoSpeechRecognitionModule.addListener('end', () => setIsVoiceSearching(false));
     const errorListener = ExpoSpeechRecognitionModule.addListener('error', event => {
       setIsVoiceSearching(false);
+      const detail = event?.message || event?.error || '';
       Alert.alert(
         language === 'en' ? 'Voice search unavailable' : 'वॉइस सर्च उपलब्ध नहीं',
-        event?.message || (language === 'en' ? 'Please try typing the product name.' : 'कृपया सामान का नाम टाइप करके खोजें।'),
+        detail
+          ? String(detail)
+          : (language === 'en' ? 'Speech recognition stopped. Please check the microphone permission and Google speech service.' : 'आवाज़ पहचान बंद हो गई। माइक्रोफोन अनुमति और Google वॉइस सेवा जाँचें।'),
       );
     });
     return () => {
@@ -478,9 +481,15 @@ export default function App() {
   }, [language]);
 
   async function startVoiceSearch() {
+    if (isVoiceSearching) {
+      try {
+        ExpoSpeechRecognitionModule.stop();
+      } catch (_) {}
+      setIsVoiceSearching(false);
+      return;
+    }
+
     try {
-      // Ask for microphone access first so Android registers the permission
-      // even when the phone has no speech-recognition service configured.
       const permission = await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync();
       if (!permission.granted) {
         Alert.alert(
@@ -496,20 +505,17 @@ export default function App() {
         return;
       }
 
+      const services = ExpoSpeechRecognitionModule.getSpeechRecognitionServices?.() || [];
       if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
-        let services = [];
-        try {
-          services = ExpoSpeechRecognitionModule.getSpeechRecognitionServices?.() || [];
-        } catch (_) {}
         Alert.alert(
           language === 'en' ? 'Voice search is not set up' : 'वॉइस सर्च सेटअप नहीं है',
           services.length
             ? (language === 'en'
-                ? 'No active speech recognition service was found. Enable Google Speech Recognition & Synthesis in Android settings.'
-                : 'फोन में सक्रिय आवाज़ पहचान सेवा नहीं मिली। Android सेटिंग्स में Google Speech Recognition & Synthesis चालू करें।')
+                ? 'A speech service is installed but is not available. Enable Google voice typing / Speech Recognition in Android settings.'
+                : 'आवाज़ पहचान सेवा मिली है, लेकिन चालू नहीं है। Android सेटिंग्स में Google Voice Typing / Speech Recognition चालू करें।')
             : (language === 'en'
-                ? 'Install or enable Google Speech Recognition & Synthesis, then try again.'
-                : 'Google Speech Recognition & Synthesis इंस्टॉल या चालू करें, फिर दोबारा कोशिश करें।'),
+                ? 'No speech recognition service was found. Install or enable the Google app / Speech Recognition service, then try again.'
+                : 'फोन में आवाज़ पहचान सेवा नहीं मिली। Google ऐप / Speech Recognition सेवा इंस्टॉल या चालू करें, फिर दोबारा कोशिश करें।'),
         );
         return;
       }
@@ -520,11 +526,14 @@ export default function App() {
         interimResults: true,
         maxAlternatives: 3,
         continuous: false,
-        androidIntentOptions: {EXTRA_LANGUAGE_MODEL: 'web_search'},
+        androidIntentOptions: {EXTRA_LANGUAGE_MODEL: 'free_form'},
       });
     } catch (error) {
       setIsVoiceSearching(false);
-      Alert.alert(language === 'en' ? 'Voice search error' : 'वॉइस सर्च में समस्या', error?.message || String(error));
+      Alert.alert(
+        language === 'en' ? 'Voice search error' : 'वॉइस सर्च में समस्या',
+        error?.message || String(error),
+      );
     }
   }
 
@@ -2190,7 +2199,7 @@ return (
 
         <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
           <View style={{flex: 1}}>{field(search, setSearch, t('search'))}</View>
-          {button(isVoiceSearching ? (language === 'en' ? 'Listening…' : 'सुन रहा है…') : (language === 'en' ? '🎙 Voice' : '🎙 बोलकर खोजें'), startVoiceSearch, false, isVoiceSearching)}
+          {button(isVoiceSearching ? (language === 'en' ? 'Stop listening' : 'सुनना बंद करें') : (language === 'en' ? '🎙 Voice' : '🎙 बोलकर खोजें'), startVoiceSearch, false, false)}
         </View>
 
         <Text style={styles.serviceAreaText}>
