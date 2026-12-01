@@ -2505,10 +2505,22 @@ return (
         return;
       }
 
+      const cleanPin = profilePinCode.replace(/\D/g, '').slice(0, 6);
+      if (!/^[0-9]{6}$/.test(cleanPin)) {
+        Alert.alert(language === 'en' ? 'PIN required' : 'PIN जरूरी है', language === 'en' ? 'Enter a valid 6-digit PIN Code first.' : 'पहले सही 6 अंकों का PIN Code भरें।');
+        return;
+      }
       const homeLocationKey =
+        `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}:${cleanPin}`;
+      const legacyHomeLocationKey =
         `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
-      const existingLocation = await AsyncStorage.getItem(homeLocationKey);
+      const existingLocation =
+        (await AsyncStorage.getItem(homeLocationKey)) ||
+        (await AsyncStorage.getItem(legacyHomeLocationKey));
       if (existingLocation) {
+        if (!(await AsyncStorage.getItem(homeLocationKey))) {
+          await AsyncStorage.setItem(homeLocationKey, existingLocation);
+        }
         Alert.alert(
           language === 'en' ? 'Already Saved' : 'पहले से सेव है',
           language === 'en' ? 'GPS for this address is already saved and will be reused.' : 'इस पते की GPS पहले से सेव है और आगे उसी का इस्तेमाल होगा।',
