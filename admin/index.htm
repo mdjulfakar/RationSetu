@@ -987,8 +987,11 @@ async function loadBusinessPanel() {
         '<p class="muted">अलग हिसाब रिकॉर्ड: ' + entries.length + '</p>' +
         '<div class="row"><input id="businessShopName' + esc(shop.id) + '" value="' + esc(shop.name) + '" aria-label="दुकान का नाम">' +
         '<input id="businessShopAddress' + esc(shop.id) + '" value="' + esc(shop.address || '') + '" placeholder="दुकान का पता">' +
-        '<button class="light" onclick="saveBusinessShop(\\'' + esc(shop.id) + '\\')">दुकान अपडेट</button></div></div></article>';
+        '<button class="light" data-business-shop-save="' + esc(shop.id) + '">दुकान अपडेट</button></div></div></article>';
     }).join('') || '<p>पहले Supabase में नया बिज़नेस सेटअप चलाएँ।</p>';
+    document.querySelectorAll('[data-business-shop-save]').forEach(button => {
+      button.addEventListener('click', () => saveBusinessShop(button.dataset.businessShopSave));
+    });
     const options = businessShopCache.map(shop => '<option value="' + esc(shop.id) + '">' + esc(shop.name) + '</option>').join('');
     $('businessRateShop').innerHTML = options;
     $('businessEntryShop').innerHTML = options;
