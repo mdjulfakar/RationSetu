@@ -981,9 +981,15 @@ async function loadBusinessPanel() {
     $('businessShops').innerHTML = businessShopCache.map(shop => {
       const entries = (data.entries || []).filter(item => String(item.shop_id) === String(shop.id));
       const gross = entries.reduce((sum, item) => sum + Number(item.gross_amount || 0), 0);
+      const shopkeeper = entries.reduce((sum, item) => sum + Number(item.shopkeeper_amount || 0), 0);
+      const shopPlatform = entries.reduce((sum, item) => sum + Number(item.platform_amount || 0), 0);
+      const deliveryPerson = entries.reduce((sum, item) => sum + Number(item.delivery_person_amount || 0), 0);
+      const deliveryPlatform = entries.reduce((sum, item) => sum + Number(item.delivery_platform_amount || 0), 0);
       return '<article class="product"><div class="product-info">' +
         '<b>' + esc(shop.name) + '</b><p>' + esc(shop.address || 'पता सेट नहीं') + '</p>' +
         '<p>इस दुकान का दर्ज कुल हिसाब: ₹' + gross.toFixed(2) + '</p>' +
+        '<p>दुकान मालिक 97%: ₹' + shopkeeper.toFixed(2) + ' | RationSetu 3%: ₹' + shopPlatform.toFixed(2) + '</p>' +
+        '<p>डिलीवरी बॉय 90%: ₹' + deliveryPerson.toFixed(2) + ' | RationSetu 10%: ₹' + deliveryPlatform.toFixed(2) + '</p>' +
         '<p class="muted">अलग हिसाब रिकॉर्ड: ' + entries.length + '</p>' +
         '<div class="row"><input id="businessShopName' + esc(shop.id) + '" value="' + esc(shop.name) + '" aria-label="दुकान का नाम">' +
         '<input id="businessShopAddress' + esc(shop.id) + '" value="' + esc(shop.address || '') + '" placeholder="दुकान का पता">' +
