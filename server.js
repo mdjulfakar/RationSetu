@@ -411,33 +411,6 @@ const order = {
 
     const customer_order_token = makeCustomerOrderToken(data.id);
 
-    let businessLedgerSaved = null;
-    if (status === "Delivered" && previousOrder.status !== "Delivered") {
-      try {
-        const { data: link, error: linkError } = await supabase.from("rationsetu_business_order_links")
-          .select("shop_id").eq("order_id", data.id).maybeSingle();
-        if (linkError) throw linkError;
-        let shopId = link?.shop_id || null;
-        if (!shopId) {
-          const { data: firstShop, error: firstShopError } = await supabase.from("rationsetu_business_shops")
-            .select("id").eq("is_active", true).order("shop_number", { ascending: true }).limit(1).maybeSingle();
-          if (firstShopError) throw firstShopError;
-          shopId = firstShop?.id || null;
-        }
-        if (shopId) {
-          const rows = [];
-          const goods = Number(data.item_subtotal || 0), delivery = Number(data.delivery_charge || 0);
-          if (goods > 0) rows.push({shop_id:shopId,entry_type:"shop_sale",gross_amount:goods,shopkeeper_amount:Number((goods*.97).toFixed(2)),platform_amount:Number((goods*.03).toFixed(2)),delivery_person_amount:0,delivery_platform_amount:0,source_order_id:data.id,note:"Automatic ledger for delivered order"});
-          if (delivery > 0) rows.push({shop_id:shopId,entry_type:"delivery",gross_amount:delivery,shopkeeper_amount:0,platform_amount:0,delivery_person_amount:Number((delivery*.90).toFixed(2)),delivery_platform_amount:Number((delivery*.10).toFixed(2)),source_order_id:data.id,note:"Automatic delivery split for delivered order"});
-          if (rows.length) {
-            const {error: ledgerError}=await supabase.from("rationsetu_business_entries").upsert(rows,{onConflict:"source_order_id,entry_type",ignoreDuplicates:true});
-            if(ledgerError) throw ledgerError;
-          }
-          businessLedgerSaved = true;
-        } else businessLedgerSaved = false;
-      } catch(ledgerError) { businessLedgerSaved=false; console.error("Automatic business ledger failed:",ledgerError.message); }
-    }
-
     const { error: historyError } = await supabase
       .from("order_status_history")
       .insert({
@@ -736,6 +709,33 @@ app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
         success: false,
         error: error.message
       });
+    }
+
+    let businessLedgerSaved = null;
+    if (status === "Delivered" && previousOrder.status !== "Delivered") {
+      try {
+        const { data: link, error: linkError } = await supabase.from("rationsetu_business_order_links")
+          .select("shop_id").eq("order_id", data.id).maybeSingle();
+        if (linkError) throw linkError;
+        let shopId = link?.shop_id || null;
+        if (!shopId) {
+          const { data: firstShop, error: firstShopError } = await supabase.from("rationsetu_business_shops")
+            .select("id").eq("is_active", true).order("shop_number", { ascending: true }).limit(1).maybeSingle();
+          if (firstShopError) throw firstShopError;
+          shopId = firstShop?.id || null;
+        }
+        if (shopId) {
+          const rows = [];
+          const goods = Number(data.item_subtotal || 0), delivery = Number(data.delivery_charge || 0);
+          if (goods > 0) rows.push({shop_id:shopId,entry_type:"shop_sale",gross_amount:goods,shopkeeper_amount:Number((goods*.97).toFixed(2)),platform_amount:Number((goods*.03).toFixed(2)),delivery_person_amount:0,delivery_platform_amount:0,source_order_id:data.id,note:"Automatic ledger for delivered order"});
+          if (delivery > 0) rows.push({shop_id:shopId,entry_type:"delivery",gross_amount:delivery,shopkeeper_amount:0,platform_amount:0,delivery_person_amount:Number((delivery*.90).toFixed(2)),delivery_platform_amount:Number((delivery*.10).toFixed(2)),source_order_id:data.id,note:"Automatic delivery split for delivered order"});
+          if (rows.length) {
+            const {error: ledgerError}=await supabase.from("rationsetu_business_entries").upsert(rows,{onConflict:"source_order_id,entry_type",ignoreDuplicates:true});
+            if(ledgerError) throw ledgerError;
+          }
+          businessLedgerSaved = true;
+        } else businessLedgerSaved = false;
+      } catch(ledgerError) { businessLedgerSaved=false; console.error("Automatic business ledger failed:",ledgerError.message); }
     }
 
     const { error: historyError } = await supabase
