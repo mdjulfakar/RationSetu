@@ -188,6 +188,11 @@ button.gray{background:#667085}
   <div class="box">
     <h2>Business Panel — अलग दुकानों का हिसाब</h2>
     <p class="muted">यह पैनल ग्राहक Products, ग्राहक रेट, ऑर्डर और बिल से पूरी तरह अलग है। यहाँ के रेट और कमीशन ग्राहक को नहीं दिखते।</p>
+    <div class="row">
+      <div><label>रिपोर्ट शुरू तारीख</label><input type="date" id="businessFromDate"></div>
+      <div><label>रिपोर्ट अंतिम तारीख</label><input type="date" id="businessToDate"></div>
+    </div>
+    <button class="light" id="businessApplyReport">चुनी तारीख की रिपोर्ट देखें</button>
     <div id="businessTotals" class="muted">कुल हिसाब लोड हो रहा है…</div>
     <button class="light" id="businessRefresh">सभी दुकानों का हिसाब रिफ्रेश करें</button>
     <div id="businessShops"></div>
@@ -970,16 +975,35 @@ async function loadBusinessPanel() {
   try {
     const data = await businessApi('/api/admin/business/summary');
     businessShopCache = data.shops || [];
-    const totals = data.totals || {};
+    const fromDate = $('businessFromDate').value;
+    const toDate = $('businessToDate').value;
+    if (fromDate && toDate && fromDate > toDate) {
+      throw new Error('रिपोर्ट की शुरू तारीख अंतिम तारीख से आगे नहीं हो सकती।');
+    }
+    const allEntries = data.entries || [];
+    const entriesInRange = allEntries.filter(item => {
+      const day = String(item.entry_date || item.created_at || '').slice(0, 10);
+      return (!fromDate || day >= fromDate) && (!toDate || day <= toDate);
+    });
+    const totals = entriesInRange.reduce((sum, entry) => {
+      sum.gross += Number(entry.gross_amount || 0);
+      sum.shopkeeper += Number(entry.shopkeeper_amount || 0);
+      sum.platform += Number(entry.platform_amount || 0);
+      sum.deliveryPerson += Number(entry.delivery_person_amount || 0);
+      sum.deliveryPlatform += Number(entry.delivery_platform_amount || 0);
+      return sum;
+    }, { gross: 0, shopkeeper: 0, platform: 0, deliveryPerson: 0, deliveryPlatform: 0 });
     $('businessTotals').innerHTML =
-      '<b>तीनों दुकानों का कुल अलग बिज़नेस हिसाब</b><br>' +
-      'कुल दर्ज राशि: ₹' + Number(totals.gross || 0).toFixed(2) + '<br>' +
-      'दुकान मालिकों का हिस्सा (97%): ₹' + Number(totals.shopkeeper || 0).toFixed(2) + '<br>' +
-      'RationSetu दुकान बिक्री हिस्सा (3%): ₹' + Number(totals.platform || 0).toFixed(2) + '<br>' +
-      'डिलीवरी बॉय हिस्सा (90%): ₹' + Number(totals.deliveryPerson || 0).toFixed(2) + '<br>' +
-      'RationSetu डिलीवरी हिस्सा (10%): ₹' + Number(totals.deliveryPlatform || 0).toFixed(2);
+      '<b>तीनों दुकानों का अलग बिज़नेस हिसाब</b><br>' +
+      (fromDate || toDate ? 'रिपोर्ट अवधि: ' + esc(fromDate || 'शुरू से') + ' से ' + esc(toDate || 'आज तक') + '<br>' : 'रिपोर्ट अवधि: सभी रिकॉर्ड<br>') +
+      'कुल दर्ज राशि: ₹' + totals.gross.toFixed(2) + '<br>' +
+      'दुकान मालिकों का हिस्सा (97%): ₹' + totals.shopkeeper.toFixed(2) + '<br>' +
+      'RationSetu दुकान बिक्री हिस्सा (3%): ₹' + totals.platform.toFixed(2) + '<br>' +
+      'डिलीवरी बॉय हिस्सा (90%): ₹' + totals.deliveryPerson.toFixed(2) + '<br>' +
+      'RationSetu डिलीवरी हिस्सा (10%): ₹' + totals.deliveryPlatform.toFixed(2) + '<br>' +
+      'कुल रिकॉर्ड: ' + entriesInRange.length;
     $('businessShops').innerHTML = businessShopCache.map(shop => {
-      const entries = (data.entries || []).filter(item => String(item.shop_id) === String(shop.id));
+      const entries = entriesInRange.filter(item => String(item.shop_id) === String(shop.id));
       const gross = entries.reduce((sum, item) => sum + Number(item.gross_amount || 0), 0);
       const shopkeeper = entries.reduce((sum, item) => sum + Number(item.shopkeeper_amount || 0), 0);
       const shopPlatform = entries.reduce((sum, item) => sum + Number(item.platform_amount || 0), 0);
@@ -987,7 +1011,7 @@ async function loadBusinessPanel() {
       const deliveryPlatform = entries.reduce((sum, item) => sum + Number(item.delivery_platform_amount || 0), 0);
       return '<article class="product"><div class="product-info">' +
         '<b>' + esc(shop.name) + '</b><p>' + esc(shop.address || 'पता सेट नहीं') + '</p>' +
-        '<p>इस दुकान का दर्ज कुल हिसाब: ₹' + gross.toFixed(2) + '</p>' +
+        '<p>इस अवधि में दर्ज कुल हिसाब: ₹' + gross.toFixed(2) + '</p>' +
         '<p>दुकान मालिक 97%: ₹' + shopkeeper.toFixed(2) + ' | RationSetu 3%: ₹' + shopPlatform.toFixed(2) + '</p>' +
         '<p>डिलीवरी बॉय 90%: ₹' + deliveryPerson.toFixed(2) + ' | RationSetu 10%: ₹' + deliveryPlatform.toFixed(2) + '</p>' +
         '<p class="muted">अलग हिसाब रिकॉर्ड: ' + entries.length + '</p>' +
@@ -1001,19 +1025,20 @@ async function loadBusinessPanel() {
     const options = businessShopCache.map(shop => '<option value="' + esc(shop.id) + '">' + esc(shop.name) + '</option>').join('');
     $('businessRateShop').innerHTML = options;
     $('businessEntryShop').innerHTML = options;
-    $('businessEntries').innerHTML = (data.entries || []).slice(0, 40).map(item =>
+    $('businessEntries').innerHTML = entriesInRange.slice(0, 100).map(item =>
       '<article class="order"><b>₹' + Number(item.gross_amount || 0).toFixed(2) + '</b>' +
       '<p>' + esc(item.entry_type === 'delivery' ? 'डिलीवरी हिसाब' : 'दुकान बिक्री') +
       ' | ' + esc(item.entry_date) + '</p><p>' + esc(item.note || '') + '</p></article>'
-    ).join('') || '<p class="muted">अभी कोई बिज़नेस हिसाब दर्ज नहीं है।</p>';
+    ).join('') || '<p class="muted">चुनी अवधि में कोई बिज़नेस हिसाब नहीं है।</p>';
     await loadBusinessRates();
     $('businessMsg').textContent = '';
   } catch (error) {
-    $('businessMsg').textContent = 'Business panel उपलब्ध नहीं: ' + error.message +
-      ' — पहले अलग business migration Supabase में लागू करें।';
+    $('businessMsg').textContent = error.message.includes('रिपोर्ट की शुरू तारीख')
+      ? error.message
+      : 'Business panel उपलब्ध नहीं: ' + error.message +
+        ' — पहले अलग business migration Supabase में लागू करें।';
   }
 }
-
 window.saveBusinessShop = async id => {
   try {
     await businessApi('/api/admin/business/shops/' + encodeURIComponent(id), {
@@ -1040,6 +1065,7 @@ async function loadBusinessRates() {
 }
 
 $('businessRefresh').onclick = loadBusinessPanel;
+$('businessApplyReport').onclick = loadBusinessPanel;
 $('businessRateSave').onclick = async () => {
   try {
     await businessApi('/api/admin/business/rates', {
