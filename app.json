@@ -18,7 +18,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "RationSetu को राशन के सामान की फोटो चुनने की अनुमति दें।",
+          "photosPermission": "BILJEO को राशन के सामान की फोटो चुनने की अनुमति दें।",
           "cameraPermission": false,
           "microphonePermission": false
         }
