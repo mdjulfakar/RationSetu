@@ -72,7 +72,8 @@ button.gray{background:#667085}
 <button class="light" data-tab="orders" id="tabOrders">ऑर्डर / Orders</button>
 <button class="light" data-tab="offers" id="tabOffers">ऑफर / Offers</button>
 <button class="light" data-tab="shop" id="tabShop">दुकान की लोकेशन</button>
-<button class="light" data-tab="business" id="tabBusiness">Business / सभी दुकानों का हिसाब</button>
+<button class="light" data-tab="shopManagement" id="tabShopManagement">दुकान मैनेजमेंट</button>
+<button class="light" data-tab="accounting" id="tabAccounting">पूरा हिसाब-किताब</button>
 </div>
 </div>
 
@@ -184,7 +185,24 @@ button.gray{background:#667085}
 </div>
 </section>
 
-<section id="businessTab" class="hidden">
+<section id="shopManagementTab" class="hidden">
+  <div class="box">
+    <h2>दुकान मैनेजमेंट</h2>
+    <p class="muted">सभी दुकानों की सूची यहाँ दिखेगी। नई दुकान जोड़ने पर ग्राहक ऐप दोबारा बनाने की जरूरत नहीं होगी।</p>
+    <label>नई दुकान का नाम</label>
+    <input id="newShopName" maxlength="120" placeholder="दुकान का नाम">
+    <label>दुकान का पता</label>
+    <textarea id="newShopAddress" maxlength="300" placeholder="दुकान का पूरा पता"></textarea>
+    <button id="createShopBtn">+ नई दुकान जोड़ें</button>
+    <div id="shopManagementMsg" class="msg"></div>
+  </div>
+  <div class="box">
+    <div class="row"><h2>सभी दुकानें</h2><button class="light" id="refreshManagedShops">दुकानें रिफ्रेश करें</button></div>
+    <div id="managedShopsList"><p class="muted">दुकानों की सूची लोड हो रही है…</p></div>
+  </div>
+</section>
+
+<section id="accountingTab" class="hidden">
   <div class="box">
     <h2>Business Panel — अलग दुकानों का हिसाब</h2>
     <p class="muted">यह पैनल ग्राहक Products, ग्राहक रेट, ऑर्डर और बिल से पूरी तरह अलग है। यहाँ के रेट और कमीशन ग्राहक को नहीं दिखते।</p>
@@ -257,7 +275,7 @@ async function api(path,opt={}){
 }
 
 function showTab(tab){
-  ['products','orders','offers','shop','business'].forEach(name=>{
+  ['products','orders','offers','shop','shopManagement','accounting'].forEach(name=>{
     $(name+'Tab').classList.toggle('hidden',name!==tab);
 
     $('tab'+name[0].toUpperCase()+name.slice(1))
@@ -270,7 +288,8 @@ function showTab(tab){
   if(tab==='products')loadProducts();
   if(tab==='orders')loadOrders();
   if(tab==='offers')loadOffers();
-  if(tab==='business')loadBusinessPanel();
+  if(tab==='shopManagement')loadShopManagement();
+  if(tab==='accounting')loadBusinessPanel();
 }
 
 document.querySelectorAll('[data-tab]').forEach(b=>{
@@ -1009,19 +1028,12 @@ async function loadBusinessPanel() {
       const shopPlatform = entries.reduce((sum, item) => sum + Number(item.platform_amount || 0), 0);
       const deliveryPerson = entries.reduce((sum, item) => sum + Number(item.delivery_person_amount || 0), 0);
       const deliveryPlatform = entries.reduce((sum, item) => sum + Number(item.delivery_platform_amount || 0), 0);
-      return '<article class="product"><div class="product-info">' +
-        '<b>' + esc(shop.name) + '</b><p>' + esc(shop.address || 'पता सेट नहीं') + '</p>' +
+      return '<article class="order"><b>' + esc(shop.name) + '</b>' +
         '<p>इस अवधि में दर्ज कुल हिसाब: ₹' + gross.toFixed(2) + '</p>' +
         '<p>दुकान मालिक 97%: ₹' + shopkeeper.toFixed(2) + ' | BILJEO 3%: ₹' + shopPlatform.toFixed(2) + '</p>' +
         '<p>डिलीवरी बॉय 90%: ₹' + deliveryPerson.toFixed(2) + ' | BILJEO 10%: ₹' + deliveryPlatform.toFixed(2) + '</p>' +
-        '<p class="muted">अलग हिसाब रिकॉर्ड: ' + entries.length + '</p>' +
-        '<div class="row"><input id="businessShopName' + esc(shop.id) + '" value="' + esc(shop.name) + '" aria-label="दुकान का नाम">' +
-        '<input id="businessShopAddress' + esc(shop.id) + '" value="' + esc(shop.address || '') + '" placeholder="दुकान का पता">' +
-        '<button class="light" data-business-shop-save="' + esc(shop.id) + '">दुकान अपडेट</button></div></div></article>';
-    }).join('') || '<p>पहले Supabase में नया बिज़नेस सेटअप चलाएँ।</p>';
-    document.querySelectorAll('[data-business-shop-save]').forEach(button => {
-      button.addEventListener('click', () => saveBusinessShop(button.dataset.businessShopSave));
-    });
+        '<p class="muted">अलग हिसाब रिकॉर्ड: ' + entries.length + '</p></article>';
+    }).join('') || '<p>पहले Supabase में बिज़नेस सेटअप लागू करें।</p>';
     const options = businessShopCache.map(shop => '<option value="' + esc(shop.id) + '">' + esc(shop.name) + '</option>').join('');
     $('businessRateShop').innerHTML = options;
     $('businessEntryShop').innerHTML = options;
@@ -1039,21 +1051,88 @@ async function loadBusinessPanel() {
         ' — पहले अलग business migration Supabase में लागू करें।';
   }
 }
-window.saveBusinessShop = async id => {
+async function loadShopManagement() {
+  $('shopManagementMsg').textContent = 'दुकानों की सूची लोड हो रही है…';
+  try {
+    const data = await businessApi('/api/admin/business/summary');
+    businessShopCache = data.shops || [];
+    $('managedShopsList').innerHTML = businessShopCache.map(shop =>
+      '<article class="order"><b>' + esc(shop.name) + '</b>' +
+      '<p>' + esc(shop.address || 'पता सेट नहीं') + '</p>' +
+      '<p class="status">' + (shop.is_active ? 'सक्रिय दुकान' : 'बंद दुकान') + '</p>' +
+      '<label>दुकान का नाम</label><input id="managedShopName' + esc(shop.id) + '" value="' + esc(shop.name) + '">' +
+      '<label>दुकान का पता</label><textarea id="managedShopAddress' + esc(shop.id) + '">' + esc(shop.address || '') + '</textarea>' +
+      '<div class="row"><button class="light" data-managed-save="' + esc(shop.id) + '">दुकान अपडेट करें</button>' +
+      '<button class="' + (shop.is_active ? 'danger' : 'gray') + '" data-managed-toggle="' + esc(shop.id) + '" data-next-active="' + (!shop.is_active) + '">' +
+      (shop.is_active ? 'दुकान बंद करें' : 'दुकान चालू करें') + '</button></div></article>'
+    ).join('') || '<p>अभी कोई दुकान दर्ज नहीं है।</p>';
+    document.querySelectorAll('[data-managed-save]').forEach(button =>
+      button.addEventListener('click', () => saveManagedShop(button.dataset.managedSave))
+    );
+    document.querySelectorAll('[data-managed-toggle]').forEach(button =>
+      button.addEventListener('click', () => toggleManagedShop(button.dataset.managedToggle, button.dataset.nextActive === 'true'))
+    );
+    $('shopManagementMsg').textContent = 'कुल दुकानें: ' + businessShopCache.length;
+  } catch (error) {
+    $('shopManagementMsg').textContent = 'दुकानों की सूची नहीं खुली: ' + error.message +
+      ' — Supabase business migration लागू होना जरूरी है।';
+  }
+}
+
+async function saveManagedShop(id) {
   try {
     await businessApi('/api/admin/business/shops/' + encodeURIComponent(id), {
       method: 'PATCH',
       body: JSON.stringify({
-        name: $('businessShopName' + id).value.trim(),
-        address: $('businessShopAddress' + id).value.trim()
+        name: $('managedShopName' + id).value.trim(),
+        address: $('managedShopAddress' + id).value.trim()
       })
     });
-    $('businessMsg').textContent = 'दुकान की जानकारी अपडेट हो गई।';
-    await loadBusinessPanel();
+    $('shopManagementMsg').textContent = 'दुकान की जानकारी अपडेट हो गई।';
+    await loadShopManagement();
   } catch (error) {
-    $('businessMsg').textContent = error.message;
+    $('shopManagementMsg').textContent = error.message;
+  }
+}
+
+async function toggleManagedShop(id, is_active) {
+  try {
+    await businessApi('/api/admin/business/shops/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      body: JSON.stringify({ is_active })
+    });
+    $('shopManagementMsg').textContent = 'दुकान की स्थिति अपडेट हो गई।';
+    await loadShopManagement();
+  } catch (error) {
+    $('shopManagementMsg').textContent = error.message;
+  }
+}
+
+$('createShopBtn').onclick = async () => {
+  const name = $('newShopName').value.trim();
+  const address = $('newShopAddress').value.trim();
+  if (!name) {
+    $('shopManagementMsg').textContent = 'दुकान का नाम जरूरी है।';
+    return;
+  }
+  $('createShopBtn').disabled = true;
+  $('shopManagementMsg').textContent = 'नई दुकान सेव हो रही है…';
+  try {
+    await businessApi('/api/admin/business/shops', {
+      method: 'POST',
+      body: JSON.stringify({ name, address })
+    });
+    $('newShopName').value = '';
+    $('newShopAddress').value = '';
+    $('shopManagementMsg').textContent = 'नई दुकान सफलतापूर्वक जुड़ गई।';
+    await loadShopManagement();
+  } catch (error) {
+    $('shopManagementMsg').textContent = 'दुकान नहीं जुड़ी: ' + error.message;
+  } finally {
+    $('createShopBtn').disabled = false;
   }
 };
+$('refreshManagedShops').onclick = loadShopManagement;
 
 async function loadBusinessRates() {
   const data = await businessApi('/api/admin/business/rates');
