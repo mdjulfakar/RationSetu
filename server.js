@@ -1502,6 +1502,66 @@ app.delete("/api/admin/shops/:id", requireAdmin, async (req, res) => {
   }
 });
 
+// ================= ADMIN: ACCOUNTING SHOP ASSIGNMENT + PAYMENTS =================
+
+// Assign one order to a shop. This is admin-only; no customer app change is required.
+app.patch("/api/admin/orders/:id/shop", requireAdmin, async (req, res) => {
+  try {
+    const shopId = String(req.body?.shop_id || "").trim();
+    if (!shopId) {
+      return res.status(400).json({ success: false, message: "दुकान चुनना जरूरी है।" });
+    }
+    const { data: shop, error: shopError } = await supabase
+      .from("rationsetu_shops").select("id").eq("id", shopId).maybeSingle();
+    if (shopError) return res.status(500).json({ success: false, message: shopError.message });
+    if (!shop) return res.status(404).json({ success: false, message: "दुकान नहीं मिली।" });
+
+    const { data, error } = await supabase
+      .from("orders").update({ shop_id: shopId }).eq("id", req.params.id)
+      .select("*").single();
+    if (error) return res.status(500).json({ success: false, message: error.message });
+    return res.json({ success: true, order: data, message: "ऑर्डर दुकान से जोड़ दिया गया।" });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.get("/api/admin/shop-payments", requireAdmin, async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from("rationsetu_shop_payments").select("*")
+      .order("paid_at", { ascending: false });
+    if (error) return res.status(500).json({ success: false, message: error.message });
+    return res.json({ success: true, payments: data || [] });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.post("/api/admin/shop-payments", requireAdmin, async (req, res) => {
+  try {
+    const shopId = String(req.body?.shop_id || "").trim();
+    const amount = Number(req.body?.amount);
+    const note = String(req.body?.note || "").trim().slice(0, 500);
+    if (!shopId || !Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ success: false, message: "दुकान और सही भुगतान राशि भरें।" });
+    }
+    const { data: shop, error: shopError } = await supabase
+      .from("rationsetu_shops").select("id").eq("id", shopId).maybeSingle();
+    if (shopError) return res.status(500).json({ success: false, message: shopError.message });
+    if (!shop) return res.status(404).json({ success: false, message: "दुकान नहीं मिली।" });
+
+    const { data, error } = await supabase
+      .from("rationsetu_shop_payments")
+      .insert({ shop_id: shopId, amount: Number(amount.toFixed(2)), note })
+      .select("*").single();
+    if (error) return res.status(500).json({ success: false, message: error.message });
+    return res.status(201).json({ success: true, payment: data, message: "भुगतान सर्वर पर दर्ज हो गया।" });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 // ================= APP PRESENCE / HEARTBEAT =================
 
 const presenceClients = new Map();
