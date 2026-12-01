@@ -1920,9 +1920,9 @@ if (showSplash) {
   return (
     <View style={styles.splash}>
       <View style={styles.splashLogo}>
-        <Text style={styles.splashHindi}>राशन सेतु</Text>
+        <Text style={styles.splashHindi}>बिलेजो</Text>
       </View>
-      <Text style={styles.splashEnglish}>RationSetu</Text>
+      <Text style={styles.splashEnglish}>BILJEO</Text>
     </View>
   );
 }
