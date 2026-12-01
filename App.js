@@ -1190,8 +1190,8 @@ function changeQuantity(id, difference) {
 
       try {
 
-const cleanPhone = customerPhone.replace(/\\D/g, '');
-const cleanAddress = customerAddress.trim().toLowerCase().replace(/\\s+/g, ' ');
+const cleanPhone = customerPhone.replace(/\D/g, '');
+const cleanAddress = customerAddress.trim().toLowerCase().replace(/\s+/g, ' ');
 const addressLocationKey =
   `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
 
