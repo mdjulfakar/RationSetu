@@ -1040,17 +1040,36 @@ function renderAccountOrders(delivered){
    <p>उत्पाद रकम: ${value===null?'मूल्य उपलब्ध नहीं':money2(value)}</p>
    <p>दुकान: ${esc(o.shop_id?shopName(o.shop_id):'अभी नहीं जोड़ी गई')}</p>
    <div class="row"><select id="orderShop-${esc(o.id)}">${opts}</select>
-   <button onclick="assignOrderShop('${encodeURIComponent(o.id)}')">दुकान से जोड़ें</button></div>
+   <button id="assignBtn-${esc(o.id)}" onclick="assignOrderShop('${encodeURIComponent(o.id)}')">दुकान से जोड़ें</button></div>
+   <div class="msg" id="assignMsg-${esc(o.id)}" role="status" aria-live="polite"></div>
   </article>`;
  }).join(''):'<p class="muted">Delivered ऑर्डर नहीं मिले।</p>';
 }
 window.assignOrderShop=async encodedId=>{
- const id=decodeURIComponent(encodedId),shop_id=$('orderShop-'+id).value;
- if(!shop_id){$('accountsMsg').textContent='पहले दुकान चुनें।';return;}
+ const id=decodeURIComponent(encodedId);
+ const shop_id=$('orderShop-'+id)?.value||'';
+ const msg=$('assignMsg-'+id);
+ const btn=$('assignBtn-'+id);
+ if(!msg)return;
+ if(!shop_id){msg.textContent='पहले दुकान चुनें।';msg.className='msg';return;}
+ if(btn)btn.disabled=true;
+ msg.textContent='दुकान से जोड़ा जा रहा है…';
+ msg.className='msg';
  try{
-  await api('/api/admin/orders/'+encodeURIComponent(id)+'/shop',{method:'PATCH',headers:headers(),body:JSON.stringify({shop_id})});
+  const result=await api('/api/admin/orders/'+encodeURIComponent(id)+'/shop',{
+   method:'PATCH',
+   headers:headers(),
+   body:JSON.stringify({shop_id})
+  });
+  msg.textContent=result.message||'दुकान सफलतापूर्वक जुड़ गई।';
+  msg.className='msg good';
   await loadAccounts();
- }catch(e){$('accountsMsg').textContent='ऑर्डर दुकान से नहीं जुड़ा: '+e.message;}
+ }catch(e){
+  msg.textContent='सेव नहीं हुआ: '+e.message;
+  msg.className='msg';
+ }finally{
+  if(btn)btn.disabled=false;
+ }
 };
 function renderPayments(){
  $('paymentsList').innerHTML=accountingPayments.length?accountingPayments.map(p=>`<p>${esc(shopName(p.shop_id))} — ${money2(p.amount)} — ${esc(p.note||'')} <span class="muted">${esc(new Date(p.paid_at).toLocaleString())}</span></p>`).join(''):'अभी कोई भुगतान प्रविष्टि नहीं।';
