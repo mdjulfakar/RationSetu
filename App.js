@@ -837,10 +837,15 @@ function changeQuantity(id, difference) {
       return;
     }
     const normalizedAddress = cleanAddress.toLowerCase().replace(/\s+/g, ' ');
+    const homeAddressMatches =
+      profileAddress.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
+      String(profilePinCode || '') === nextAddress.pinCode;
     const duplicateAddress = savedAddresses.find(item =>
       item.address.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
       String(item.pinCode || '') === nextAddress.pinCode
-    );
+    ) || (homeAddressMatches
+      ? {id: selectedAddressId || 'home', address: profileAddress.trim(), pinCode: profilePinCode}
+      : null);
     if (duplicateAddress) {
       setSelectedAddressId(duplicateAddress.id);
       const existingProfile = {
@@ -899,6 +904,8 @@ function changeQuantity(id, difference) {
 
   async function saveCustomerProfile() {
     const cleanPhone = profilePhone.replace(/\D/g, '');
+    const cleanAddress = profileAddress.trim();
+    const cleanPin = profilePinCode.replace(/\D/g, '').slice(0, 6);
 
     if (!profileName.trim()) {
       Alert.alert(t('infoIncomplete'), t('fillName'));
@@ -908,26 +915,34 @@ function changeQuantity(id, difference) {
       Alert.alert(t('wrongMobile'), t('fillMobile'));
       return;
     }
-    if (!profileAddress.trim()) {
+    if (!cleanAddress) {
       Alert.alert(t('addressIncomplete'), t('fillAddress'));
       return;
     }
+    if (!/^[0-9]{6}$/.test(cleanPin)) {
+      Alert.alert(t('pinRequired'), t('pinRequired'));
+      return;
+    }
 
-    const nextAddresses = savedAddresses.length
+    const normalizedAddress = cleanAddress.toLowerCase().replace(/\s+/g, ' ');
+    const duplicateAddress = savedAddresses.find(item =>
+      item.address.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
+      String(item.pinCode || '') === cleanPin
+    );
+    const nextAddresses = duplicateAddress
       ? savedAddresses
-      : [{
-          id: 'home',
+      : [...savedAddresses, {
+          id: 'home-' + Date.now(),
           label: language === 'en' ? 'Home' : 'घर',
-          address: profileAddress.trim(),
-          pinCode: profilePinCode.trim(),
+          address: cleanAddress,
+          pinCode: cleanPin,
         }];
-    const nextSelectedAddressId =
-      selectedAddressId || nextAddresses[0]?.id || 'home';
+    const nextSelectedAddressId = duplicateAddress?.id || nextAddresses[nextAddresses.length - 1]?.id || 'home';
     const profile = {
       name: profileName.trim(),
       phone: cleanPhone,
-      address: profileAddress.trim(),
-      pinCode: profilePinCode.trim(),
+      address: cleanAddress,
+      pinCode: cleanPin,
       addresses: nextAddresses,
       selectedAddressId: nextSelectedAddressId,
     };
@@ -940,7 +955,16 @@ function changeQuantity(id, difference) {
       setPinCode(profile.pinCode);
       setSavedAddresses(nextAddresses);
       setSelectedAddressId(nextSelectedAddressId);
-      Alert.alert(t('success'), t('profileSaved'));
+      if (duplicateAddress) {
+        Alert.alert(
+          language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
+          language === 'en'
+            ? 'This address is already saved. The existing saved address will be reused.'
+            : 'आपका यह पता पहले से सेव है। आगे इसी सेव पते का इस्तेमाल होगा।',
+        );
+      } else {
+        Alert.alert(t('success'), t('profileSaved'));
+      }
     } catch (error) {
       Alert.alert(t('updateFailed'), error.message);
     }
@@ -1901,6 +1925,34 @@ async function saveProductPriceStock(product) {
   }
 }
 
+async function logoutCustomer() {
+  try {
+    await AsyncStorage.removeItem(PROFILE_KEY);
+    setProfileName('');
+    setProfilePhone('');
+    setProfileAddress('');
+    setProfilePinCode('');
+    setSavedAddresses([]);
+    setSelectedAddressId('');
+    setDeliveryAddress('');
+    setDeliveryPinCode('');
+    setUseAlternateAddress(false);
+    setName('');
+    setPhone('');
+    setAddress('');
+    setPinCode('');
+    setScreen('home');
+    Alert.alert(
+      language === 'en' ? 'Logged out' : 'लॉगआउट हो गया',
+      language === 'en'
+        ? 'Your profile has been signed out on this phone. Orders and cart are kept safe.'
+        : 'इस फोन से आपकी प्रोफाइल लॉगआउट हो गई है। आपके ऑर्डर और कार्ट सुरक्षित रखे गए हैं।',
+    );
+  } catch (error) {
+    Alert.alert(language === 'en' ? 'Logout failed' : 'लॉगआउट नहीं हुआ', error.message);
+  }
+}
+
 function logoutAdmin() {
   setAdminToken('');
   setAdminId('');
@@ -2235,6 +2287,25 @@ return (
         <Text style={styles.title}>
           {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
         </Text>
+        <TouchableOpacity
+          style={[styles.row, {justifyContent: 'space-between'}]}
+          onPress={() => setScreen('settings')}>
+          <Text style={styles.item}>⚙️ {language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text>
+          <Text style={{color: '#b42318', fontWeight: 'bold'}}>
+            {language === 'en' ? 'Logout' : 'लॉगआउट'}
+          </Text>
+        </TouchableOpacity>
+      </ScrollView>
+    )}
+
+    {screen === 'settings' && (
+      <ScrollView style={styles.body}>
+        <Text style={styles.title}>{language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text>
+        <Text style={styles.editLabel}>{language === 'en' ? 'Profile and Addresses' : 'प्रोफाइल और पते'}</Text>
+
+        <Text style={styles.title}>
+          {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
+        </Text>
 
         <Text style={styles.muted}>
           {language === 'en'
@@ -2436,23 +2507,8 @@ return (
             style={[styles.input, styles.multilineInput]}
           />
         )}
+        <View style={styles.dividerLine} />
 
-        {button(
-          language === 'en' ? 'Open Settings' : 'सेटिंग्स खोलें',
-          () => setScreen('settings'),
-        )}
-
-        {button(
-          language === 'en' ? 'Back to Home' : 'होम पर वापस जाएँ',
-          () => setScreen('home'),
-          true,
-        )}
-      </ScrollView>
-    )}
-
-
-    {screen === 'settings' && (
-      <ScrollView style={styles.body}>
         <Text style={styles.title}>
           {language === 'en' ? 'Settings' : 'सेटिंग्स'}
         </Text>
@@ -2495,6 +2551,8 @@ return (
         </View>
         {button(language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ', () => setScreen('profile'), true)}
         {button(language === 'en' ? 'Back to Home' : 'होम पर वापस जाएँ', () => setScreen('home'))}
+        {button(language === 'en' ? 'Logout' : 'लॉगआउट', logoutCustomer, true)}
+        {button(language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ', () => setScreen('profile'))}
       </ScrollView>
     )}
 
