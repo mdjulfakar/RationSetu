@@ -16,6 +16,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import * as Application from 'expo-application';
 import {ExpoSpeechRecognitionModule} from 'expo-speech-recognition';
 
 const API_BASE_URL = 'https://rationsetu-service.onrender.com';
@@ -433,6 +434,7 @@ export default function App() {
   const [cart, setCart] = useState({});
   const [cartLoaded, setCartLoaded] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
+  const [deviceId, setDeviceId] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -614,6 +616,9 @@ export default function App() {
 
     async function initialize() {
       try {
+        const androidDeviceId = Application.getAndroidId();
+        if (!androidDeviceId || !/^[a-f0-9]{16,64}$/i.test(androidDeviceId)) throw new Error('Android device identifier unavailable');
+        if (active) setDeviceId(androidDeviceId);
         const savedLanguage = await AsyncStorage.getItem(LANGUAGE_KEY);
         if (active && (savedLanguage === 'hi' || savedLanguage === 'en')) {
           setLanguage(savedLanguage);
@@ -856,6 +861,17 @@ function changeQuantity(id, difference) {
       delete updated[id];
       return updated;
     });
+  }
+
+  async function saveDeviceAddress(addressText, pinText, label, location = {}) {
+    if (!deviceId) throw new Error('फोन की पहचान तैयार नहीं है। ऐप दोबारा खोलें।');
+    const result = await apiRequest('/api/device/addresses', {
+      method:'POST', headers:{'x-device-id':deviceId},
+      body:JSON.stringify({address:addressText,pin_code:pinText,label,
+        customer_lat:location.customer_lat ?? null,customer_lng:location.customer_lng ?? null}),
+    });
+    if (!result.success || !result.address) throw new Error(result.message || 'पता सेव नहीं हो पाया।');
+    return result.address;
   }
 
   async function saveAdditionalAddress() {
