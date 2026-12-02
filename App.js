@@ -695,8 +695,20 @@ export default function App() {
             setSelectedAddressId(addresses[0]?.id || '');
             const rawProfile = await AsyncStorage.getItem(PROFILE_KEY);
             const profile = rawProfile ? JSON.parse(rawProfile) : {};
-            const nextProfile = {...profile,addresses,selectedAddressId:profile.selectedAddressId || addresses[0]?.id || ''};
+            const restoredSelection = addresses.some(item => item.id === profile.selectedAddressId)
+              ? profile.selectedAddressId : (addresses[0]?.id || '');
+            const selectedRestoredAddress = addresses.find(item => item.id === restoredSelection) || addresses[0];
+            const nextProfile = {...profile,addresses,selectedAddressId:restoredSelection,
+              address:profile.address || selectedRestoredAddress?.address || '',
+              pinCode:profile.pinCode || selectedRestoredAddress?.pinCode || ''};
             await AsyncStorage.setItem(PROFILE_KEY,JSON.stringify(nextProfile));
+            if (active) {
+              setProfileAddress(nextProfile.address);
+              setProfilePinCode(nextProfile.pinCode);
+              setAddress(nextProfile.address);
+              setPinCode(nextProfile.pinCode);
+              setSelectedAddressId(restoredSelection);
+            }
           }
         } catch (syncError) { console.log('Device backup restore error:', syncError.message); }
         if (active) setDataLoaded(true);
