@@ -1239,17 +1239,19 @@ async function loadBusinessPanel() {
     const totals = entriesInRange.reduce((sum, entry) => {
       sum.gross += Number(entry.gross_amount || 0);
       sum.shopkeeper += Number(entry.shopkeeper_amount || 0);
-      sum.platform += Number(entry.platform_amount || 0);
+      if (entry.entry_type === 'app_expense') sum.appExpense += Number(entry.gross_amount || 0);
+      else sum.platform += Number(entry.platform_amount || 0);
       sum.deliveryPerson += Number(entry.delivery_person_amount || 0);
       sum.deliveryPlatform += Number(entry.delivery_platform_amount || 0);
       return sum;
-    }, { gross: 0, shopkeeper: 0, platform: 0, deliveryPerson: 0, deliveryPlatform: 0 });
+    }, { gross: 0, shopkeeper: 0, platform: 0, appExpense: 0, deliveryPerson: 0, deliveryPlatform: 0 });
     $('businessTotals').innerHTML =
       '<b>तीनों दुकानों का अलग बिज़नेस हिसाब</b><br>' +
       (fromDate || toDate ? 'रिपोर्ट अवधि: ' + esc(fromDate || 'शुरू से') + ' से ' + esc(toDate || 'आज तक') + '<br>' : 'रिपोर्ट अवधि: सभी रिकॉर्ड<br>') +
       'कुल दर्ज राशि: ₹' + totals.gross.toFixed(2) + '<br>' +
       'दुकान मालिकों का हिस्सा (97%): ₹' + totals.shopkeeper.toFixed(2) + '<br>' +
       'BILJEO दुकान बिक्री हिस्सा (3%): ₹' + totals.platform.toFixed(2) + '<br>' +
+      'दुकानों से ऐप खर्च (₹5 प्रति Delivered ऑर्डर): ₹' + totals.appExpense.toFixed(2) + '<br>' +
       'डिलीवरी बॉय हिस्सा (90%): ₹' + totals.deliveryPerson.toFixed(2) + '<br>' +
       'BILJEO डिलीवरी हिस्सा (10%): ₹' + totals.deliveryPlatform.toFixed(2) + '<br>' +
       'कुल रिकॉर्ड: ' + entriesInRange.length;
@@ -1257,13 +1259,15 @@ async function loadBusinessPanel() {
       const entries = entriesInRange.filter(item => String(item.shop_id) === String(shop.id));
       const gross = entries.reduce((sum, item) => sum + Number(item.gross_amount || 0), 0);
       const shopkeeper = entries.reduce((sum, item) => sum + Number(item.shopkeeper_amount || 0), 0);
-      const shopPlatform = entries.reduce((sum, item) => sum + Number(item.platform_amount || 0), 0);
+      const shopPlatform = entries.filter(item => item.entry_type !== 'app_expense').reduce((sum, item) => sum + Number(item.platform_amount || 0), 0);
+      const appExpense = entries.filter(item => item.entry_type === 'app_expense').reduce((sum, item) => sum + Number(item.gross_amount || 0), 0);
       const deliveryPerson = entries.reduce((sum, item) => sum + Number(item.delivery_person_amount || 0), 0);
       const deliveryPlatform = entries.reduce((sum, item) => sum + Number(item.delivery_platform_amount || 0), 0);
       return '<article class="product"><div class="product-info">' +
         '<b>' + esc(shop.name) + '</b><p>' + esc(shop.address || 'पता सेट नहीं') + '</p>' +
         '<p>इस अवधि में दर्ज कुल हिसाब: ₹' + gross.toFixed(2) + '</p>' +
         '<p>दुकान मालिक 97%: ₹' + shopkeeper.toFixed(2) + ' | BILJEO 3%: ₹' + shopPlatform.toFixed(2) + '</p>' +
+        '<p>ऐप खर्च (₹5 प्रति Delivered ऑर्डर): ₹' + appExpense.toFixed(2) + '</p>' +
         '<p>डिलीवरी बॉय 90%: ₹' + deliveryPerson.toFixed(2) + ' | BILJEO 10%: ₹' + deliveryPlatform.toFixed(2) + '</p>' +
         '<p class="muted">अलग हिसाब रिकॉर्ड: ' + entries.length + '</p>' +
         '<div class="row"><input id="businessShopName' + esc(shop.id) + '" value="' + esc(shop.name) + '" aria-label="दुकान का नाम">' +
@@ -1278,7 +1282,7 @@ async function loadBusinessPanel() {
     $('businessEntryShop').innerHTML = options;
     $('businessEntries').innerHTML = entriesInRange.slice(0, 100).map(item =>
       '<article class="order"><b>₹' + Number(item.gross_amount || 0).toFixed(2) + '</b>' +
-      '<p>' + esc(item.entry_type === 'delivery' ? 'डिलीवरी हिसाब' : 'दुकान बिक्री') +
+      '<p>' + esc(item.entry_type === 'delivery' ? 'डिलीवरी हिसाब' : item.entry_type === 'app_expense' ? 'ऐप खर्च ₹5' : 'दुकान बिक्री') +
       ' | ' + esc(item.entry_date) + '</p><p>' + esc(item.note || '') + '</p></article>'
     ).join('') || '<p class="muted">चुनी अवधि में कोई बिज़नेस हिसाब नहीं है।</p>';
     await loadBusinessRates();
