@@ -1345,11 +1345,15 @@ const addressLocationKey =
 const legacyAddressLocationKey =
   `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
 
+const locationSavedAddress = savedAddresses.find(item =>
+  item.address.trim().toLowerCase().replace(/\s+/g,' ') === cleanAddress &&
+  String(item.pinCode || '') === customerPin
+);
 const savedLocationText =
   (await AsyncStorage.getItem(addressLocationKey)) ||
   (await AsyncStorage.getItem(legacyAddressLocationKey)) ||
-  (selectedSavedAddress?.customer_lat != null && selectedSavedAddress?.customer_lng != null
-    ? JSON.stringify({customer_lat:selectedSavedAddress.customer_lat,customer_lng:selectedSavedAddress.customer_lng})
+  (locationSavedAddress?.customer_lat != null && locationSavedAddress?.customer_lng != null
+    ? JSON.stringify({customer_lat:locationSavedAddress.customer_lat,customer_lng:locationSavedAddress.customer_lng})
     : null);
 let savedLocation = null;
 
