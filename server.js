@@ -729,6 +729,7 @@ app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
           const goods = Number(data.item_subtotal || 0), delivery = Number(data.delivery_charge || 0);
           if (goods > 0) rows.push({shop_id:shopId,entry_type:"shop_sale",gross_amount:goods,shopkeeper_amount:Number((goods*.97).toFixed(2)),platform_amount:Number((goods*.03).toFixed(2)),delivery_person_amount:0,delivery_platform_amount:0,source_order_id:data.id,note:"Automatic ledger for delivered order"});
           if (delivery > 0) rows.push({shop_id:shopId,entry_type:"delivery",gross_amount:delivery,shopkeeper_amount:0,platform_amount:0,delivery_person_amount:Number((delivery*.90).toFixed(2)),delivery_platform_amount:Number((delivery*.10).toFixed(2)),source_order_id:data.id,note:"Automatic delivery split for delivered order"});
+          rows.push({shop_id:shopId,entry_type:"app_expense",gross_amount:5,shopkeeper_amount:0,platform_amount:5,delivery_person_amount:0,delivery_platform_amount:0,source_order_id:data.id,note:"₹5 BILJEO app expense per shop-linked delivered order"});
           if (rows.length) {
             const {error: ledgerError}=await supabase.from("rationsetu_business_entries").upsert(rows,{onConflict:"source_order_id,entry_type",ignoreDuplicates:true});
             if(ledgerError) throw ledgerError;
@@ -1663,12 +1664,12 @@ app.get("/api/admin/business/summary", requireAdmin, async (req, res) => {
     ]);
     if(shopsError)throw shopsError;if(entriesError)throw entriesError;if(settlementsError)throw settlementsError;if(linksError)throw linksError;
     const shopTotals={};
-    for(const shop of shops||[])shopTotals[shop.id]={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
-    const totals={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
-    for(const e of entries||[]){const b=shopTotals[e.shop_id];if(!b)continue;if(e.entry_type==="delivery"){b.deliveryGross+=Number(e.gross_amount||0);b.deliveryPerson+=Number(e.delivery_person_amount||0);b.deliveryPlatform+=Number(e.delivery_platform_amount||0);}else{b.shopGross+=Number(e.gross_amount||0);b.shopkeeper+=Number(e.shopkeeper_amount||0);b.platform+=Number(e.platform_amount||0);}}
+    for(const shop of shops||[])shopTotals[shop.id]={shopGross:0,shopkeeper:0,platform:0,appExpense:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
+    const totals={shopGross:0,shopkeeper:0,platform:0,appExpense:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
+    for(const e of entries||[]){const b=shopTotals[e.shop_id];if(!b)continue;if(e.entry_type==="delivery"){b.deliveryGross+=Number(e.gross_amount||0);b.deliveryPerson+=Number(e.delivery_person_amount||0);b.deliveryPlatform+=Number(e.delivery_platform_amount||0);}else if(e.entry_type==="app_expense"){b.appExpense+=Number(e.gross_amount||0);}else{b.shopGross+=Number(e.gross_amount||0);b.shopkeeper+=Number(e.shopkeeper_amount||0);b.platform+=Number(e.platform_amount||0);}}
     for(const p of settlements||[])if(shopTotals[p.shop_id])shopTotals[p.shop_id].platformPaid+=Number(p.amount||0);
-    for(const b of Object.values(shopTotals)){b.platformOutstanding=Math.max(0,Number((b.platform-b.platformPaid).toFixed(2)));for(const k of Object.keys(totals))totals[k]+=b[k];}
-    totals.platformOutstanding=Math.max(0,Number((totals.platform-totals.platformPaid).toFixed(2)));
+    for(const b of Object.values(shopTotals)){b.platformOutstanding=Math.max(0,Number((b.platform+b.appExpense-b.platformPaid).toFixed(2)));for(const k of Object.keys(totals))totals[k]+=b[k];}
+    totals.platformOutstanding=Math.max(0,Number((totals.platform+totals.appExpense-totals.platformPaid).toFixed(2)));
     return res.json({success:true,shops:shops||[],entries:entries||[],settlements:settlements||[],orderLinks:orderLinks||[],totals,shopTotals,activeCount:(shops||[]).filter(s=>s.is_active).length,inactiveCount:(shops||[]).filter(s=>!s.is_active).length});
   }catch(error){return res.status(500).json({success:false,message:error.message});}
 });
