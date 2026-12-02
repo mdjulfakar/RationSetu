@@ -1595,6 +1595,145 @@ app.post("/api/presence/heartbeat", (req, res) => {
   });
 });
 
+// ================= SEPARATE BUSINESS PANEL (CUSTOMER DATA IS NOT USED) =================
+// These routes only access rationsetu_business_* tables. They never read or write
+// customer products, customer prices, orders, or customer bills.
+
+app.get("/api/admin/business/summary", requireAdmin, async (req, res) => {
+  try {
+    const [{data:shops,error:shopsError},{data:entries,error:entriesError},{data:settlements,error:settlementsError},{data:orderLinks,error:linksError}]=await Promise.all([
+      supabase.from("rationsetu_business_shops").select("*").order("shop_number",{ascending:true}),
+      supabase.from("rationsetu_business_entries").select("*").order("entry_date",{ascending:false}),
+      supabase.from("rationsetu_business_settlements").select("*").order("entry_date",{ascending:false}),
+      supabase.from("rationsetu_business_order_links").select("*")
+    ]);
+    if(shopsError)throw shopsError;if(entriesError)throw entriesError;if(settlementsError)throw settlementsError;if(linksError)throw linksError;
+    const shopTotals={};
+    for(const shop of shops||[])shopTotals[shop.id]={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
+    const totals={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
+    for(const e of entries||[]){const b=shopTotals[e.shop_id];if(!b)continue;if(e.entry_type==="delivery"){b.deliveryGross+=Number(e.gross_amount||0);b.deliveryPerson+=Number(e.delivery_person_amount||0);b.deliveryPlatform+=Number(e.delivery_platform_amount||0);}else{b.shopGross+=Number(e.gross_amount||0);b.shopkeeper+=Number(e.shopkeeper_amount||0);b.platform+=Number(e.platform_amount||0);}}
+    for(const p of settlements||[])if(shopTotals[p.shop_id])shopTotals[p.shop_id].platformPaid+=Number(p.amount||0);
+    for(const b of Object.values(shopTotals)){b.platformOutstanding=Math.max(0,Number((b.platform-b.platformPaid).toFixed(2)));for(const k of Object.keys(totals))totals[k]+=b[k];}
+    totals.platformOutstanding=Math.max(0,Number((totals.platform-totals.platformPaid).toFixed(2)));
+    return res.json({success:true,shops:shops||[],entries:entries||[],settlements:settlements||[],orderLinks:orderLinks||[],totals,shopTotals,activeCount:(shops||[]).filter(s=>s.is_active).length,inactiveCount:(shops||[]).filter(s=>!s.is_active).length});
+  }catch(error){return res.status(500).json({success:false,message:error.message});}
+});
+
+// Unlimited shop creation; next shop number is generated from the current maximum.
+app.post("/api/admin/business/shops", requireAdmin, async (req,res)=>{
+  try{
+    const name=String(req.body?.name||"").trim().slice(0,120),address=String(req.body?.address||"").trim().slice(0,300);
+    if(!name)return res.status(400).json({success:false,message:"दुकान का नाम जरूरी है।"});
+    const {data:last,error:lastError}=await supabase.from("rationsetu_business_shops").select("shop_number").order("shop_number",{ascending:false}).limit(1).maybeSingle();
+    if(lastError)throw lastError;
+    const shop_number=Number(last?.shop_number||0)+1;
+    const {data,error}=await supabase.from("rationsetu_business_shops").insert({shop_number,name,address,is_active:true}).select().single();
+    if(error)throw error;return res.status(201).json({success:true,shop:data});
+  }catch(error){return res.status(500).json({success:false,message:error.message});}
+});
+
+app.patch("/api/admin/business/orders/:id/shop", requireAdmin, async(req,res)=>{
+  try{
+    const shop_id=String(req.body?.shop_id||"").trim();if(!shop_id)return res.status(400).json({success:false,message:"दुकान चुनना जरूरी है।"});
+    const {data:shop,error:shopError}=await supabase.from("rationsetu_business_shops").select("id,is_active").eq("id",shop_id).maybeSingle();
+    if(shopError)throw shopError;if(!shop||!shop.is_active)return res.status(400).json({success:false,message:"सक्रिय दुकान चुनें।"});
+    const {data,error}=await supabase.from("rationsetu_business_order_links").upsert({order_id:req.params.id,shop_id},{onConflict:"order_id"}).select().single();
+    if(error)throw error;return res.json({success:true,link:data});
+  }catch(error){return res.status(500).json({success:false,message:error.message});}
+});
+
+app.post("/api/admin/business/settlements", requireAdmin, async(req,res)=>{
+  try{
+    const shop_id=String(req.body?.shop_id||"").trim(),amount=Number(req.body?.amount),note=String(req.body?.note||"").trim().slice(0,500);
+    if(!shop_id||!Number.isFinite(amount)||amount<=0)return res.status(400).json({success:false,message:"दुकान और सही भुगतान राशि जरूरी है।"});
+    const {data,error}=await supabase.from("rationsetu_business_settlements").insert({shop_id,amount,note}).select().single();
+    if(error)throw error;return res.status(201).json({success:true,settlement:data});
+  }catch(error){return res.status(500).json({success:false,message:error.message});}
+});
+
+app.get("/api/admin/business/rates", requireAdmin, async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from("rationsetu_business_rate_items")
+      .select("*")
+      .order("shop_id", { ascending: true })
+      .order("name", { ascending: true });
+    if (error) throw error;
+    return res.json({ success: true, rates: data || [] });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.post("/api/admin/business/rates", requireAdmin, async (req, res) => {
+  try {
+    const shop_id = String(req.body?.shop_id || "").trim();
+    const name = String(req.body?.name || "").trim().slice(0, 160);
+    const unit = String(req.body?.unit || "").trim().slice(0, 40);
+    const price = Number(req.body?.price);
+    if (!shop_id || !name || !Number.isFinite(price) || price < 0) {
+      return res.status(400).json({ success: false, message: "दुकान, सामान और सही अलग बिज़नेस रेट भरें।" });
+    }
+    const { data, error } = await supabase
+      .from("rationsetu_business_rate_items")
+      .insert({ shop_id, name, unit, price, is_active: true })
+      .select()
+      .single();
+    if (error) throw error;
+    return res.status(201).json({ success: true, rate: data });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.post("/api/admin/business/entries", requireAdmin, async (req, res) => {
+  try {
+    const shop_id = String(req.body?.shop_id || "").trim();
+    const entry_type = String(req.body?.entry_type || "").trim();
+    const gross_amount = Number(req.body?.gross_amount);
+    const entry_date = req.body?.entry_date || new Date().toISOString();
+    const note = String(req.body?.note || "").trim().slice(0, 1000);
+    if (!shop_id || !["shop_sale", "delivery"].includes(entry_type) ||
+        !Number.isFinite(gross_amount) || gross_amount <= 0) {
+      return res.status(400).json({ success: false, message: "दुकान, हिसाब का प्रकार और सही राशि भरें।" });
+    }
+
+    const isDelivery = entry_type === "delivery";
+    const shopkeeper_amount = isDelivery ? 0 : Number((gross_amount * 0.97).toFixed(2));
+    const platform_amount = isDelivery ? 0 : Number((gross_amount * 0.03).toFixed(2));
+    const delivery_person_amount = isDelivery ? Number((gross_amount * 0.90).toFixed(2)) : 0;
+    const delivery_platform_amount = isDelivery ? Number((gross_amount * 0.10).toFixed(2)) : 0;
+
+    const { data, error } = await supabase
+      .from("rationsetu_business_entries")
+      .insert({
+        shop_id, entry_type, gross_amount, entry_date, note,
+        shopkeeper_amount, platform_amount,
+        delivery_person_amount, delivery_platform_amount
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return res.status(201).json({ success: true, entry: data });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.patch("/api/admin/business/shops/:id", requireAdmin, async(req,res)=>{
+  try{
+    const updates={};
+    if(req.body?.name!==undefined){updates.name=String(req.body.name||"").trim().slice(0,120);if(!updates.name)return res.status(400).json({success:false,message:"दुकान का नाम जरूरी है।"});}
+    if(req.body?.address!==undefined)updates.address=String(req.body.address||"").trim().slice(0,300);
+    if(req.body?.is_active!==undefined){if(typeof req.body.is_active!=="boolean")return res.status(400).json({success:false,message:"is_active must be true or false"});updates.is_active=req.body.is_active;}
+    if(!Object.keys(updates).length)return res.status(400).json({success:false,message:"कोई बदलाव नहीं दिया गया।"});
+    updates.updated_at=new Date().toISOString();
+    const {data,error}=await supabase.from("rationsetu_business_shops").update(updates).eq("id",req.params.id).select().single();
+    if(error)throw error;return res.json({success:true,shop:data});
+  }catch(error){return res.status(500).json({success:false,message:error.message});}
+});
+
+
 // ================= START SERVER =================
 
 app.listen(PORT, "0.0.0.0", () => {
