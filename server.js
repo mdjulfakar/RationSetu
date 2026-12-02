@@ -1698,6 +1698,13 @@ app.post("/api/admin/business/adjustments", requireAdmin, async (req,res)=>{
       .select("shop_id").eq("order_id",order_id).maybeSingle();
     if(linkError)throw linkError;
     if(!link?.shop_id)return res.status(409).json({success:false,message:"पहले इस ऑर्डर को दुकान से जोड़ें।"});
+    const idempotency_key=crypto.createHash("sha256")
+      .update([order_id,adjustment_type,product_amount.toFixed(2),delivery_amount.toFixed(2),reason.toLowerCase()].join("|"))
+      .digest("hex");
+    const {data:existing,error:existingError}=await supabase.from("rationsetu_business_adjustments")
+      .select("*").eq("idempotency_key",idempotency_key).maybeSingle();
+    if(existingError)throw existingError;
+    if(existing)return res.json({success:true,duplicate:true,adjustment:existing});
     const {data:prior,error:priorError}=await supabase.from("rationsetu_business_adjustments")
       .select("product_amount,delivery_amount").eq("order_id",order_id);
     if(priorError)throw priorError;
@@ -1707,9 +1714,6 @@ app.post("/api/admin/business/adjustments", requireAdmin, async (req,res)=>{
       alreadyDelivery+delivery_amount>Number(order.delivery_charge||0)+0.001){
       return res.status(400).json({success:false,message:"समायोजन की राशि मूल ऑर्डर की बची हुई राशि से अधिक है।"});
     }
-    const idempotency_key=crypto.createHash("sha256")
-      .update([order_id,adjustment_type,product_amount.toFixed(2),delivery_amount.toFixed(2),reason.toLowerCase()].join("|"))
-      .digest("hex");
     const row={
       shop_id:link.shop_id,order_id,adjustment_type,
       product_amount:Number(product_amount.toFixed(2)),
