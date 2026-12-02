@@ -2472,31 +2472,24 @@ return (
         <Text style={styles.title}>
           {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
         </Text>
-        {[
-          {label: language === 'en' ? 'Settings' : 'सेटिंग्स', target: 'settings'},
-          {label: language === 'en' ? 'My Address' : 'मेरा पता', target: 'addresses'},
-          {label: language === 'en' ? 'Add New Address' : 'नया पता जोड़ें', target: 'addAddress'},
-          {label: language === 'en' ? 'Support' : 'सहायता', target: 'support'},
-          {label: language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में', target: 'about'},
-        ].map(item => (
+        <View style={{flexDirection:'row', gap:12, alignItems:'center'}}>
           <TouchableOpacity
-            key={item.target}
-            style={[styles.row, {justifyContent: 'space-between'}]}
-            onPress={() => setScreen(item.target)}
+            style={[styles.row, {flex:1, justifyContent:'space-between'}]}
+            onPress={() => setScreen('settings')}
             accessibilityRole="button">
-            <Text style={styles.item}>{item.label}</Text>
+            <Text style={styles.item}>{language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text>
             <Text style={styles.item}>›</Text>
           </TouchableOpacity>
-        ))}
-        <TouchableOpacity
-          style={[styles.row, {justifyContent: 'space-between'}]}
-          onPress={logoutCustomer}
-          accessibilityRole="button">
-          <Text style={{color: '#b42318', fontWeight: 'bold'}}>
-            {language === 'en' ? 'Logout' : 'लॉगआउट'}
-          </Text>
-          <Text style={{color: '#b42318', fontWeight: 'bold'}}>›</Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, {flex:1, justifyContent:'space-between'}]}
+            onPress={logoutCustomer}
+            accessibilityRole="button">
+            <Text style={{color:'#b42318', fontWeight:'bold'}}>
+              {language === 'en' ? 'Logout' : 'लॉगआउट'}
+            </Text>
+            <Text style={{color:'#b42318', fontWeight:'bold'}}>›</Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     )}
 
@@ -2519,6 +2512,13 @@ return (
         <Text style={styles.title}>
           {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
         </Text>
+        <View style={{gap:8, marginBottom:12}}>
+          {button(language==='en'?'My Addresses':'मेरे पते',()=>setScreen('addresses'))}
+          {button(language==='en'?'Add New Address':'नया पता जोड़ें',()=>setScreen('addAddress'))}
+          {button(language==='en'?'Help & Support':'सहायता',()=>setScreen('support'))}
+          {button(language==='en'?'App Information':'ऐप की जानकारी',()=>setScreen('about'))}
+        </View>
+
 
         <Text style={styles.muted}>
           {language === 'en'
