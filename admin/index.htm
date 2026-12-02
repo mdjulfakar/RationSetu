@@ -1051,7 +1051,6 @@ async function loadAccounts(){
   const unknownAssigned=assigned.length-knownAssigned.length;
   const productSales=knownAssigned.reduce((sum,o)=>sum+orderItemSubtotal(o),0);
   const productShare=productSales*.03;
-  const appExpense=assigned.length*5;
   const deliveryShare=delivered.reduce((sum,o)=>sum+Math.max(0,Number(o.delivery_charge)||0)*.10,0);
   $('accountSummary').innerHTML=`
    <p><b>कुल ऑर्डर:</b> ${accountingOrders.length}</p>
@@ -1060,9 +1059,8 @@ async function loadAccounts(){
    <p><b>जिन जुड़े ऑर्डरों की उत्पाद रकम उपलब्ध है:</b> ${money2(productSales)} (${knownAssigned.length} ऑर्डर)</p>
    <p><b>दुकानों से ज्ञात 3% हिस्सा:</b> ${money2(productShare)}</p>
    <p><b>उत्पाद रकम जाँच बाकी:</b> ${unknownAssigned} ऑर्डर</p>
-   <p><b>दुकानों से ऐप खर्च (₹5 × जुड़े Delivered ऑर्डर):</b> ${money2(appExpense)}</p>
    <p><b>डिलीवरी चार्ज पर प्लेटफॉर्म का 10% हिस्सा:</b> ${money2(deliveryShare)}</p>
-   <p><b>कुल ज्ञात प्लेटफॉर्म हिस्सा:</b> ${money2(productShare+appExpense+deliveryShare)}</p>
+   <p><b>कुल ज्ञात प्लेटफॉर्म हिस्सा:</b> ${money2(productShare+deliveryShare)}</p>
    <p class="muted">Cancelled ऑर्डर पर कोई हिस्सा नहीं जोड़ा गया। दुकानवार बकाया में केवल Delivered और दुकान से जुड़े ऑर्डर शामिल हैं। जिन ऑर्डर में दुकान नहीं चुनी गई, उन्हें नीचे जोड़ें।</p>`;
   renderShopAccounts();
   renderAccountOrders(delivered);
@@ -1078,8 +1076,7 @@ function renderShopAccounts(){
   const unknownCount=orders.length-knownOrders.length;
   const sales=knownOrders.reduce((sum,o)=>sum+orderItemSubtotal(o),0);
   const commission=sales*.03;
-  const appExpense=orders.length*5;
-  const due=commission+appExpense;
+  const due=commission;
   const paid=accountingPayments.filter(p=>String(p.shop_id)===String(s.id)).reduce((sum,p)=>sum+Number(p.amount||0),0);
   const balance=due-paid;
   return `<article class="order"><b>${esc(s.name)}</b>
@@ -1087,11 +1084,10 @@ function renderShopAccounts(){
    <p>ज्ञात उत्पाद बिक्री: ${money2(sales)} (${knownOrders.length} ऑर्डर)</p>
    <p>ज्ञात 3% कमीशन: ${money2(commission)}</p>
    ${unknownCount?'<p class="muted"><b>ध्यान दें:</b> '+unknownCount+' Delivered ऑर्डर की उत्पाद रकम उपलब्ध नहीं है; अंतिम बकाया के लिए उनकी रकम जाँचें।</p>':''}
-   <p>ऐप खर्च (₹5 × ${orders.length} Delivered ऑर्डर): ${money2(appExpense)}</p>
-   <p>कुल दुकान से देय: ${money2(due)}</p>
+   <p>कुल दुकान से देय (3% हिस्सा): ${money2(due)}</p>
    <p>दुकान से दर्ज भुगतान: ${money2(paid)}</p>
    <p><b>${balance>=0?'दुकान से लेना बाकी':'अग्रिम जमा'}: ${money2(Math.abs(balance))}</b></p>
-   <p class="muted">${balance<0?'यह जमा राशि अगले Delivered ऑर्डरों के 3% कमीशन और ₹5 प्रति ऑर्डर ऐप खर्च में समायोजित होगी।':'भुगतान दर्ज होने पर यह रकम बकाया से घटेगी।'}</p>
+   <p class="muted">${balance<0?'यह जमा राशि अगले Delivered ऑर्डरों के 3% कमीशन में समायोजित होगी।':'भुगतान दर्ज होने पर यह रकम बकाया से घटेगी।'}</p>
   </article>`;
  }).join(''):'<p class="muted">पहले दुकान मैनेजमेंट में दुकान जोड़ें।</p>';
  const opts='<option value="">दुकान चुनें</option>'+serverShops.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
