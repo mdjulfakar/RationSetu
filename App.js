@@ -559,7 +559,8 @@ export default function App() {
   const [adminId, setAdminId] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [adminToken, setAdminToken] = useState('');
-  const [businessData, setBusinessData] = useState({shops: [], entries: [], orderLinks: [], totals: {}, shopTotals: {}, activeCount: 0, inactiveCount: 0});
+  const [businessData, setBusinessData] = useState({shops: [], entries: [], orderLinks: [], adjustments: [], auditLogs: [], totals: {}, shopTotals: {}, activeCount: 0, inactiveCount: 0});
+  const [adjustmentDraft, setAdjustmentDraft] = useState({orderId:'', type:'refund', productAmount:'', deliveryAmount:'', reason:''});
   const [newBusinessShopName, setNewBusinessShopName] = useState('');
   const [newBusinessShopAddress, setNewBusinessShopAddress] = useState('');
   const [businessPaymentDrafts, setBusinessPaymentDrafts] = useState({});
@@ -1730,6 +1731,8 @@ const customerLocation = await ensureAddressLocationSaved(
           shops: Array.isArray(result.shops) ? result.shops : [],
           entries: Array.isArray(result.entries) ? result.entries : [],
           orderLinks: Array.isArray(result.orderLinks) ? result.orderLinks : [],
+          adjustments: Array.isArray(result.adjustments) ? result.adjustments : [],
+          auditLogs: Array.isArray(result.auditLogs) ? result.auditLogs : [],
           totals: result.totals || {}, shopTotals: result.shopTotals || {},
           activeCount: Number(result.activeCount || 0), inactiveCount: Number(result.inactiveCount || 0),
         });
@@ -1770,6 +1773,31 @@ const customerLocation = await ensureAddressLocationSaved(
       } catch(error) { Alert.alert(language==='en'?'Payment not saved':'भुगतान सेव नहीं हुआ',error.message); }
       finally { setBusinessLoading(false); }
     }
+    async function recordBusinessAdjustment() {
+      const productAmount=Number(adjustmentDraft.productAmount||0);
+      const deliveryAmount=Number(adjustmentDraft.deliveryAmount||0);
+      if(!adjustmentDraft.orderId.trim()||!adjustmentDraft.reason.trim()||
+        !Number.isFinite(productAmount)||!Number.isFinite(deliveryAmount)||
+        productAmount<0||deliveryAmount<0||(productAmount===0&&deliveryAmount===0)){
+        Alert.alert(language==='en'?'Adjustment details required':'ऑर्डर, कारण और सही समायोजन राशि भरें।');
+        return;
+      }
+      setBusinessLoading(true);
+      try{
+        await apiRequest('/api/admin/business/adjustments',{method:'POST',body:JSON.stringify({
+          order_id:adjustmentDraft.orderId.trim(),
+          adjustment_type:adjustmentDraft.type,
+          product_amount:productAmount,
+          delivery_amount:deliveryAmount,
+          reason:adjustmentDraft.reason.trim()
+        })},adminToken);
+        setAdjustmentDraft({orderId:'',type:'refund',productAmount:'',deliveryAmount:'',reason:''});
+        await loadBusinessSummary();
+        Alert.alert(language==='en'?'Adjustment saved':'समायोजन सेव हो गया।');
+      }catch(error){Alert.alert(language==='en'?'Adjustment failed':'समायोजन दर्ज नहीं हुआ',error.message);}
+      finally{setBusinessLoading(false);}
+    }
+
     async function assignOrderToBusinessShop(orderId, shopId) {
       setBusinessLoading(true);
       try {
@@ -2936,6 +2964,7 @@ return (
       <Text>{language==='en'?'Shopkeepers 97%':'दुकानदार 97%'}: {money(businessData.totals.shopkeeper)}</Text>
       <Text>{language==='en'?'BILJEO commission 3%':'BILJEO कमीशन 3%'}: {money(businessData.totals.platform)}</Text>
       <Text>{language==='en'?'Received from shops':'दुकानों से प्राप्त'}: {money(businessData.totals.platformPaid)}</Text>
+      <Text>{language==='en'?'Refund/return adjustments':'रिफंड/वापसी समायोजन'}: {money(businessData.totals.platformAdjustment)}</Text>
       <Text style={styles.statusText}>{language==='en'?'Outstanding':'दुकानों से बाकी'}: {money(businessData.totals.platformOutstanding)}</Text>
       <Text>{language==='en'?'Delivery charges':'कुल डिलीवरी चार्ज'}: {money(businessData.totals.deliveryGross)}</Text>
       <Text>{language==='en'?'Delivery persons 90%':'डिलीवरी बॉय 90%'}: {money(businessData.totals.deliveryPerson)}</Text>
@@ -2950,6 +2979,7 @@ return (
         <Text>{language==='en'?'Shopkeeper 97%':'दुकानदार 97%'}: {money(totals.shopkeeper)}</Text>
         <Text>BILJEO 3%: {money(totals.platform)}</Text>
         <Text>{language==='en'?'Paid':'जमा'}: {money(totals.platformPaid)}</Text>
+        <Text>{language==='en'?'Adjustments':'समायोजन'}: {money(totals.platformAdjustment)}</Text>
         <Text style={styles.statusText}>{language==='en'?'Outstanding':'बाकी'}: {money(totals.platformOutstanding)}</Text>
         <Text>{language==='en'?'Delivery charges':'डिलीवरी चार्ज'}: {money(totals.deliveryGross)}</Text>
         <Text>{language==='en'?'Delivery person 90%':'डिलीवरी बॉय 90%'}: {money(totals.deliveryPerson)}</Text>
@@ -2959,6 +2989,31 @@ return (
         {button(language==='en'?'Save payment':'भुगतान जमा करें',()=>recordBusinessPayment(shop),false,businessLoading)}
       </View>;
     })}
+    <Text style={styles.title}>{language==='en'?'Refund / Return Adjustment':'रिफंड / वापसी समायोजन'}</Text>
+    <View style={styles.card}>
+      {field(adjustmentDraft.orderId,value=>setAdjustmentDraft(prev=>({...prev,orderId:value})),language==='en'?'Delivered order ID':'Delivered ऑर्डर ID')}
+      <View style={styles.actionRow}>
+        {button(language==='en'?'Refund':'रिफंड',()=>setAdjustmentDraft(prev=>({...prev,type:'refund'})),adjustmentDraft.type==='refund')}
+        {button(language==='en'?'Return':'वापसी',()=>setAdjustmentDraft(prev=>({...prev,type:'return'})),adjustmentDraft.type==='return')}
+      </View>
+      {field(adjustmentDraft.productAmount,value=>setAdjustmentDraft(prev=>({...prev,productAmount:value})),language==='en'?'Product amount to adjust ₹':'सामान की समायोजन राशि ₹','decimal-pad')}
+      {field(adjustmentDraft.deliveryAmount,value=>setAdjustmentDraft(prev=>({...prev,deliveryAmount:value})),language==='en'?'Delivery amount to adjust ₹':'डिलीवरी की समायोजन राशि ₹','decimal-pad')}
+      {field(adjustmentDraft.reason,value=>setAdjustmentDraft(prev=>({...prev,reason:value})),language==='en'?'Reason / reference':'कारण / रेफरेंस')}
+      <Text style={styles.muted}>{language==='en'?'The system reverses only the 3% product share and 10% delivery share. Original order totals remain unchanged.':'सिस्टम केवल 3% सामान हिस्से और 10% डिलीवरी हिस्से का समायोजन करेगा। मूल ऑर्डर और ग्राहक बिल नहीं बदलेंगे।'}</Text>
+      {button(language==='en'?'Save adjustment':'समायोजन सेव करें',recordBusinessAdjustment,true,businessLoading)}
+    </View>
+    {businessData.adjustments.slice(0,30).map(item=><View style={styles.card} key={'adjustment-'+item.id}>
+      <Text style={styles.item}>{item.adjustment_type==='refund'?(language==='en'?'Refund':'रिफंड'):(language==='en'?'Return':'वापसी')} · #{item.order_id}</Text>
+      <Text>{language==='en'?'Product':'सामान'}: {money(item.product_amount)} | {language==='en'?'Delivery':'डिलीवरी'}: {money(item.delivery_amount)}</Text>
+      <Text>{language==='en'?'Platform adjustment':'प्लेटफॉर्म समायोजन'}: {money(item.platform_adjustment)}</Text>
+      <Text style={styles.muted}>{item.reason}</Text>
+      <Text style={styles.muted}>{item.created_at?new Date(item.created_at).toLocaleString():'-'}</Text>
+    </View>)}
+    <Text style={styles.title}>{language==='en'?'Audit log':'ऑडिट लॉग'}</Text>
+    {businessData.auditLogs.slice(0,30).map(item=><View style={styles.card} key={'audit-'+item.id}>
+      <Text style={styles.item}>{item.action} · {item.entity_type}</Text>
+      <Text style={styles.muted}>{item.entity_id||'-'} · {item.created_at?new Date(item.created_at).toLocaleString():'-'}</Text>
+    </View>)}
     <Text style={styles.title}>{language==='en'?'Recent account entries':'हाल के हिसाब की एंट्री'}</Text>
     {businessData.entries.slice(0,30).map(entry=><View style={styles.card} key={entry.id}>
       <Text style={styles.item}>{entry.entry_type==='delivery'?(language==='en'?'Delivery':'डिलीवरी'):entry.entry_type==='app_expense'?(language==='en'?'Legacy entry (not payable)':'पुरानी एंट्री (देय नहीं)'):(language==='en'?'Shop sale':'दुकान बिक्री')} · {money(entry.gross_amount)}</Text>
