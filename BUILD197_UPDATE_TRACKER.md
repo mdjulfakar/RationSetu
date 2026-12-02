@@ -20,3 +20,11 @@ Status: Issue and required scope recorded; implementation is pending.
 - Do not count an order or fee twice.
 
 No APK has been built from these changes yet.
+
+## Change 3 — Automatic order-status refresh every 15 seconds
+Status: Inspection completed; Admin-side implementation is pending.
+- Customer app: the `myorders` screen already polls each order's status every 15 seconds while that screen is open.
+- Android Admin Panel: no 15-second order polling found; it loads orders at login and has a manual Refresh Orders button.
+- Web Admin Panel (`admin/index.htm`): no automatic polling found; it loads orders when the Orders tab is opened or the manual refresh button is used.
+- Required correction: add safe 15-second refresh to both Android Admin and Web Admin order screens, while they are open, so status changes made by either side become visible without manual refresh. Avoid overlapping requests and stop polling when the screen/tab is not active.
+- This is a source-code inspection only; no runtime test or APK build has been performed.
