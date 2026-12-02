@@ -1063,7 +1063,6 @@ async function loadAccounts(){
   const unknownAssigned=assigned.length-knownAssigned.length;
   const productSales=knownAssigned.reduce((sum,o)=>sum+orderItemSubtotal(o),0);
   const productShare=productSales*.03;
-  const appExpense=assigned.length*5;
   const deliveryShare=delivered.reduce((sum,o)=>sum+Math.max(0,Number(o.delivery_charge)||0)*.10,0);
   $('accountSummary').innerHTML=`
    <p><b>कुल ऑर्डर:</b> ${accountingOrders.length}</p>
@@ -1072,9 +1071,8 @@ async function loadAccounts(){
    <p><b>जिन जुड़े ऑर्डरों की उत्पाद रकम उपलब्ध है:</b> ${money2(productSales)} (${knownAssigned.length} ऑर्डर)</p>
    <p><b>दुकानों से ज्ञात 3% हिस्सा:</b> ${money2(productShare)}</p>
    <p><b>उत्पाद रकम जाँच बाकी:</b> ${unknownAssigned} ऑर्डर</p>
-   <p><b>दुकानों से ऐप खर्च (₹5 × जुड़े Delivered ऑर्डर):</b> ${money2(appExpense)}</p>
    <p><b>डिलीवरी चार्ज पर प्लेटफॉर्म का 10% हिस्सा:</b> ${money2(deliveryShare)}</p>
-   <p><b>कुल ज्ञात प्लेटफॉर्म हिस्सा:</b> ${money2(productShare+appExpense+deliveryShare)}</p>
+   <p><b>कुल ज्ञात प्लेटफॉर्म हिस्सा:</b> ${money2(productShare+deliveryShare)}</p>
    <p class="muted">Cancelled ऑर्डर पर कोई हिस्सा नहीं जोड़ा गया। दुकानवार बकाया में केवल Delivered और दुकान से जुड़े ऑर्डर शामिल हैं। जिन ऑर्डर में दुकान नहीं चुनी गई, उन्हें नीचे जोड़ें।</p>`;
   renderShopAccounts();
   renderAccountOrders(delivered);
@@ -1090,8 +1088,7 @@ function renderShopAccounts(){
   const unknownCount=orders.length-knownOrders.length;
   const sales=knownOrders.reduce((sum,o)=>sum+orderItemSubtotal(o),0);
   const commission=sales*.03;
-  const appExpense=orders.length*5;
-  const due=commission+appExpense;
+  const due=commission;
   const paid=accountingPayments.filter(p=>String(p.shop_id)===String(s.id)).reduce((sum,p)=>sum+Number(p.amount||0),0);
   const balance=due-paid;
   return `<article class="order"><b>${esc(s.name)}</b>
@@ -1099,11 +1096,10 @@ function renderShopAccounts(){
    <p>ज्ञात उत्पाद बिक्री: ${money2(sales)} (${knownOrders.length} ऑर्डर)</p>
    <p>ज्ञात 3% कमीशन: ${money2(commission)}</p>
    ${unknownCount?'<p class="muted"><b>ध्यान दें:</b> '+unknownCount+' Delivered ऑर्डर की उत्पाद रकम उपलब्ध नहीं है; अंतिम बकाया के लिए उनकी रकम जाँचें।</p>':''}
-   <p>ऐप खर्च (₹5 × ${orders.length} Delivered ऑर्डर): ${money2(appExpense)}</p>
    <p>कुल दुकान से देय: ${money2(due)}</p>
    <p>दुकान से दर्ज भुगतान: ${money2(paid)}</p>
    <p><b>${balance>=0?'दुकान से लेना बाकी':'अग्रिम जमा'}: ${money2(Math.abs(balance))}</b></p>
-   <p class="muted">${balance<0?'यह जमा राशि अगले Delivered ऑर्डरों के 3% कमीशन और ₹5 प्रति ऑर्डर ऐप खर्च में समायोजित होगी।':'भुगतान दर्ज होने पर यह रकम बकाया से घटेगी।'}</p>
+   <p class="muted">${balance<0?'यह जमा राशि अगले Delivered ऑर्डरों के 3% कमीशन में समायोजित होगी।':'भुगतान दर्ज होने पर यह रकम बकाया से घटेगी।'}</p>
   </article>`;
  }).join(''):'<p class="muted">पहले दुकान मैनेजमेंट में दुकान जोड़ें।</p>';
  const opts='<option value="">दुकान चुनें</option>'+serverShops.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
@@ -1237,21 +1233,20 @@ async function loadBusinessPanel() {
       return (!fromDate || day >= fromDate) && (!toDate || day <= toDate);
     });
     const totals = entriesInRange.reduce((sum, entry) => {
+      if (entry.entry_type === 'app_expense') return sum;
       sum.gross += Number(entry.gross_amount || 0);
       sum.shopkeeper += Number(entry.shopkeeper_amount || 0);
-      if (entry.entry_type === 'app_expense') sum.appExpense += Number(entry.gross_amount || 0);
-      else sum.platform += Number(entry.platform_amount || 0);
+      sum.platform += Number(entry.platform_amount || 0);
       sum.deliveryPerson += Number(entry.delivery_person_amount || 0);
       sum.deliveryPlatform += Number(entry.delivery_platform_amount || 0);
       return sum;
-    }, { gross: 0, shopkeeper: 0, platform: 0, appExpense: 0, deliveryPerson: 0, deliveryPlatform: 0 });
+    }, { gross: 0, shopkeeper: 0, platform: 0, deliveryPerson: 0, deliveryPlatform: 0 });
     $('businessTotals').innerHTML =
       '<b>तीनों दुकानों का अलग बिज़नेस हिसाब</b><br>' +
       (fromDate || toDate ? 'रिपोर्ट अवधि: ' + esc(fromDate || 'शुरू से') + ' से ' + esc(toDate || 'आज तक') + '<br>' : 'रिपोर्ट अवधि: सभी रिकॉर्ड<br>') +
       'कुल दर्ज राशि: ₹' + totals.gross.toFixed(2) + '<br>' +
       'दुकान मालिकों का हिस्सा (97%): ₹' + totals.shopkeeper.toFixed(2) + '<br>' +
       'BILJEO दुकान बिक्री हिस्सा (3%): ₹' + totals.platform.toFixed(2) + '<br>' +
-      'दुकानों से ऐप खर्च (₹5 प्रति Delivered ऑर्डर): ₹' + totals.appExpense.toFixed(2) + '<br>' +
       'डिलीवरी बॉय हिस्सा (90%): ₹' + totals.deliveryPerson.toFixed(2) + '<br>' +
       'BILJEO डिलीवरी हिस्सा (10%): ₹' + totals.deliveryPlatform.toFixed(2) + '<br>' +
       'कुल रिकॉर्ड: ' + entriesInRange.length;
@@ -1259,15 +1254,13 @@ async function loadBusinessPanel() {
       const entries = entriesInRange.filter(item => String(item.shop_id) === String(shop.id));
       const gross = entries.reduce((sum, item) => sum + Number(item.gross_amount || 0), 0);
       const shopkeeper = entries.reduce((sum, item) => sum + Number(item.shopkeeper_amount || 0), 0);
-      const shopPlatform = entries.filter(item => item.entry_type !== 'app_expense').reduce((sum, item) => sum + Number(item.platform_amount || 0), 0);
-      const appExpense = entries.filter(item => item.entry_type === 'app_expense').reduce((sum, item) => sum + Number(item.gross_amount || 0), 0);
+      const shopPlatform = entries.filter(item => item.entry_type === 'shop_sale').reduce((sum, item) => sum + Number(item.platform_amount || 0), 0);
       const deliveryPerson = entries.reduce((sum, item) => sum + Number(item.delivery_person_amount || 0), 0);
       const deliveryPlatform = entries.reduce((sum, item) => sum + Number(item.delivery_platform_amount || 0), 0);
       return '<article class="product"><div class="product-info">' +
         '<b>' + esc(shop.name) + '</b><p>' + esc(shop.address || 'पता सेट नहीं') + '</p>' +
         '<p>इस अवधि में दर्ज कुल हिसाब: ₹' + gross.toFixed(2) + '</p>' +
         '<p>दुकान मालिक 97%: ₹' + shopkeeper.toFixed(2) + ' | BILJEO 3%: ₹' + shopPlatform.toFixed(2) + '</p>' +
-        '<p>ऐप खर्च (₹5 प्रति Delivered ऑर्डर): ₹' + appExpense.toFixed(2) + '</p>' +
         '<p>डिलीवरी बॉय 90%: ₹' + deliveryPerson.toFixed(2) + ' | BILJEO 10%: ₹' + deliveryPlatform.toFixed(2) + '</p>' +
         '<p class="muted">अलग हिसाब रिकॉर्ड: ' + entries.length + '</p>' +
         '<div class="row"><input id="businessShopName' + esc(shop.id) + '" value="' + esc(shop.name) + '" aria-label="दुकान का नाम">' +
@@ -1282,7 +1275,7 @@ async function loadBusinessPanel() {
     $('businessEntryShop').innerHTML = options;
     $('businessEntries').innerHTML = entriesInRange.slice(0, 100).map(item =>
       '<article class="order"><b>₹' + Number(item.gross_amount || 0).toFixed(2) + '</b>' +
-      '<p>' + esc(item.entry_type === 'delivery' ? 'डिलीवरी हिसाब' : item.entry_type === 'app_expense' ? 'ऐप खर्च ₹5' : 'दुकान बिक्री') +
+      '<p>' + esc(item.entry_type === 'delivery' ? 'डिलीवरी हिसाब' : item.entry_type === 'app_expense' ? 'पुरानी ₹5 एंट्री — देय में शामिल नहीं' : 'दुकान बिक्री') +
       ' | ' + esc(item.entry_date) + '</p><p>' + esc(item.note || '') + '</p></article>'
     ).join('') || '<p class="muted">चुनी अवधि में कोई बिज़नेस हिसाब नहीं है।</p>';
     await loadBusinessRates();
