@@ -980,15 +980,22 @@ function changeQuantity(id, difference) {
       item.address.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
       String(item.pinCode || '') === cleanPin
     );
-    const nextAddresses = duplicateAddress
-      ? savedAddresses
-      : [...savedAddresses, {
-          id: 'home-' + Date.now(),
-          label: language === 'en' ? 'Home' : 'घर',
-          address: cleanAddress,
-          pinCode: cleanPin,
-        }];
-    const nextSelectedAddressId = duplicateAddress?.id || nextAddresses[nextAddresses.length - 1]?.id || 'home';
+    if (duplicateAddress) {
+      Alert.alert(
+        language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
+        language === 'en'
+          ? 'This address is already saved. It cannot be saved again.'
+          : 'आपका पता पहले से सेव है (Already Saved)। इसे दोबारा सेव नहीं किया जा सकता।',
+      );
+      return;
+    }
+    const nextAddresses = [...savedAddresses, {
+      id: 'home-' + Date.now(),
+      label: language === 'en' ? 'Home' : 'घर',
+      address: cleanAddress,
+      pinCode: cleanPin,
+    }];
+    const nextSelectedAddressId = nextAddresses[nextAddresses.length - 1].id;
     const profile = {
       name: profileName.trim(),
       phone: cleanPhone,
@@ -1007,16 +1014,12 @@ function changeQuantity(id, difference) {
       setPinCode(profile.pinCode);
       setSavedAddresses(nextAddresses);
       setSelectedAddressId(nextSelectedAddressId);
-      if (duplicateAddress) {
-        Alert.alert(
-          language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
-          language === 'en'
-            ? 'This address is already saved. The existing saved address will be reused.'
-            : 'आपका यह पता पहले से सेव है। आगे इसी सेव पते का इस्तेमाल होगा।',
-        );
-      } else {
-        Alert.alert(t('success'), t('profileSaved'));
-      }
+      Alert.alert(
+        t('success'),
+        language === 'en'
+          ? 'Your address has been saved successfully.'
+          : 'आपका पता सफलतापूर्वक सेव हो गया है।',
+      );
     } catch (error) {
       Alert.alert(t('updateFailed'), error.message);
     }
@@ -2465,13 +2468,6 @@ return (
           <Text style={styles.item}>{language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text>
           <Text style={styles.item}>›</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.row, {justifyContent: 'space-between'}]}
-          onPress={confirmLogoutCustomer}
-          accessibilityRole="button">
-          <Text style={{color: '#b42318', fontWeight: 'bold'}}>{language === 'en' ? 'Logout' : 'लॉगआउट'}</Text>
-          <Text style={{color: '#b42318', fontWeight: 'bold'}}>›</Text>
-        </TouchableOpacity>
       </ScrollView>
     )}
 
@@ -2493,22 +2489,58 @@ return (
         {screen === 'settings' && (
           <View>
             {[
-              {label: language === 'en' ? 'Choose Language' : 'भाषा चुनें', target: 'language'},
-              {label: language === 'en' ? 'My Saved Addresses' : 'मेरे सेव पते', target: 'addresses'},
-              {label: language === 'en' ? 'Location and GPS' : 'लोकेशन और GPS', target: 'gps'},
-              {label: language === 'en' ? 'Notifications' : 'नोटिफिकेशन', target: 'notifications'},
-              {label: language === 'en' ? 'Privacy Policy' : 'गोपनीयता नीति', target: 'privacy'},
-              {label: language === 'en' ? 'Terms and Conditions' : 'नियम और शर्तें', target: 'terms'},
-              {label: language === 'en' ? 'Help and Contact' : 'सहायता और संपर्क', target: 'support'},
-              {label: language === 'en' ? 'App Information' : 'ऐप की जानकारी', target: 'about'},
-            ].map(item => (
-              <TouchableOpacity key={item.target}
-                style={[styles.row, {justifyContent: 'space-between'}]}
-                onPress={() => setScreen(item.target)} accessibilityRole="button">
-                <Text style={styles.item}>{item.label}</Text>
-                <Text style={styles.item}>›</Text>
-              </TouchableOpacity>
+              {
+                heading: language === 'en' ? '1. CUSTOMER ACCOUNT' : '1. ग्राहक खाता',
+                items: [
+                  {label: language === 'en' ? 'My Profile' : 'मेरी प्रोफाइल', target: 'profile'},
+                  {label: language === 'en' ? 'My Saved Addresses' : 'मेरे सेव किए हुए पते', target: 'addresses'},
+                  {label: language === 'en' ? 'My Orders' : 'मेरे ऑर्डर', target: 'myorders'},
+                ],
+              },
+              {
+                heading: language === 'en' ? '2. CUSTOMER SUPPORT' : '2. ग्राहक सहायता',
+                items: [
+                  {label: language === 'en' ? 'Customer Care & Help' : 'Customer Care और सहायता', target: 'support'},
+                  {label: language === 'en' ? 'Contact Support' : 'सपोर्ट से संपर्क करें', target: 'support'},
+                ],
+              },
+              {
+                heading: language === 'en' ? '3. APP SETTINGS' : '3. ऐप सेटिंग्स',
+                items: [
+                  {label: language === 'en' ? 'Choose Language' : 'भाषा चुनें', target: 'language'},
+                  {label: language === 'en' ? 'Location and GPS' : 'लोकेशन और GPS', target: 'gps'},
+                  {label: language === 'en' ? 'Notifications' : 'नोटिफिकेशन', target: 'notifications'},
+                ],
+              },
+              {
+                heading: language === 'en' ? '4. LEGAL & INFORMATION' : '4. कानूनी जानकारी और विवरण',
+                items: [
+                  {label: language === 'en' ? 'Privacy Policy' : 'गोपनीयता नीति', target: 'privacy'},
+                  {label: language === 'en' ? 'Terms and Conditions' : 'नियम और शर्तें', target: 'terms'},
+                  {label: language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में', target: 'about'},
+                ],
+              },
+            ].map(section => (
+              <View key={section.heading}>
+                <Text style={styles.title}>{section.heading}</Text>
+                {section.items.map(item => (
+                  <TouchableOpacity key={section.heading + item.label}
+                    style={[styles.row, {justifyContent: 'space-between'}]}
+                    onPress={() => setScreen(item.target)} accessibilityRole="button">
+                    <Text style={styles.item}>{item.label}</Text>
+                    <Text style={styles.item}>›</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             ))}
+            <Text style={styles.title}>{language === 'en' ? '5. ACCOUNT' : '5. खाता'}</Text>
+            <TouchableOpacity
+              style={[styles.row, {justifyContent: 'space-between'}]}
+              onPress={confirmLogoutCustomer}
+              accessibilityRole="button">
+              <Text style={{color: '#b42318', fontWeight: 'bold'}}>{language === 'en' ? 'Logout' : 'लॉगआउट'}</Text>
+              <Text style={{color: '#b42318', fontWeight: 'bold'}}>›</Text>
+            </TouchableOpacity>
           </View>
         )}
 
