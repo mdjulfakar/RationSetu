@@ -51,6 +51,14 @@ function customerOrderSecret() {
   );
 }
 
+function makeCustomerDeviceKey(deviceId) {
+  const value = String(deviceId || '').trim();
+  if (!/^[a-f0-9]{16,64}$/i.test(value)) throw new Error('Invalid Android device identifier');
+  const secret = customerOrderSecret();
+  if (!secret) throw new Error('Customer device security secret is not configured');
+  return crypto.createHmac('sha256', secret).update('biljeo-android-device:' + value.toLowerCase()).digest('hex');
+}
+
 function makeCustomerOrderToken(orderId) {
   const secret = customerOrderSecret();
 
@@ -249,6 +257,9 @@ app.post("/api/orders", async (req, res) => {
     } = req.body;
 
     const submittedPhone = String(req.body.mobile || "").replace(/\D/g, "");
+    let deviceKey;
+    try { deviceKey = makeCustomerDeviceKey(req.body.device_id); }
+    catch (_) { return res.status(400).json({success:false,message:'इस फोन की पहचान सत्यापित नहीं हो सकी।'}); }
 
     if (!/^[6-9]\d{9}$/.test(submittedPhone)) {
       return res.status(400).json({
@@ -380,6 +391,7 @@ const order = {
   total_weight_kg: Number(totalWeightKg.toFixed(2)),
   customer_lat: Number(customer_lat),
   customer_lng: Number(customer_lng),
+  device_key: deviceKey,
   delivery_distance_km: Number(distanceKm.toFixed(2)),
   payment_method: "COD",
   status: "Pending"
@@ -450,6 +462,93 @@ const order = {
     });
   }
 }); 
+// ================= CUSTOMER: DEVICE-BOUND ORDER HISTORY + SAVED ADDRESSES =================
+
+function readCustomerDeviceKey(req, res) {
+  try { return makeCustomerDeviceKey(req.headers['x-device-id']); }
+  catch (_) { res.status(400).json({success:false,message:'फोन की पहचान उपलब्ध नहीं है।'}); return null; }
+}
+
+app.get('/api/device/orders', async (req, res) => {
+  try {
+    const deviceKey = readCustomerDeviceKey(req, res);
+    if (!deviceKey) return;
+    const {data:orders,error} = await supabase.from('orders').select('*')
+      .eq('device_key',deviceKey).order('created_at',{ascending:false});
+    if (error) return res.status(500).json({success:false,message:error.message});
+    const ids = (orders || []).map(order => order.id);
+    let histories = [];
+    if (ids.length) {
+      const {data,error:historyError} = await supabase.from('order_status_history')
+        .select('*').in('order_id',ids).order('created_at',{ascending:true});
+      if (historyError) console.error('Device order history read error:',historyError.message);
+      else histories = data || [];
+    }
+    const historyMap = new Map();
+    for (const entry of histories) {
+      const key = String(entry.order_id);
+      historyMap.set(key,[...(historyMap.get(key) || []),entry]);
+    }
+    return res.json({success:true,orders:(orders || []).map(order => ({
+      ...order,customer_order_token:makeCustomerOrderToken(order.id),
+      history:historyMap.get(String(order.id)) || []
+    }))});
+  } catch (error) { return res.status(500).json({success:false,message:error.message}); }
+});
+
+app.get('/api/device/addresses', async (req, res) => {
+  try {
+    const deviceKey = readCustomerDeviceKey(req, res);
+    if (!deviceKey) return;
+    const {data,error} = await supabase.from('customer_device_addresses').select('*')
+      .eq('device_key',deviceKey).order('created_at',{ascending:true});
+    if (error) return res.status(500).json({success:false,message:error.message});
+    return res.json({success:true,addresses:data || []});
+  } catch (error) { return res.status(500).json({success:false,message:error.message}); }
+});
+
+app.post('/api/device/addresses', async (req, res) => {
+  try {
+    const deviceKey = readCustomerDeviceKey(req, res);
+    if (!deviceKey) return;
+    const address = String(req.body.address || '').trim();
+    const pinCode = String(req.body.pin_code || '').trim();
+    const label = String(req.body.label || 'सेव पता').trim().slice(0,60);
+    const normalized = address.toLowerCase().replace(/\s+/g,' ');
+    if (!address || !/^\d{6}$/.test(pinCode))
+      return res.status(400).json({success:false,message:'पूरा पता और 6 अंकों का PIN जरूरी है।'});
+    const addressKey = crypto.createHash('sha256').update(normalized + '|' + pinCode).digest('hex');
+    const {data:existing,error:lookupError} = await supabase.from('customer_device_addresses')
+      .select('*').eq('device_key',deviceKey).eq('address_key',addressKey).maybeSingle();
+    if (lookupError) return res.status(500).json({success:false,message:lookupError.message});
+    const latitude = Number(req.body.customer_lat), longitude = Number(req.body.customer_lng);
+    const hasLocation = Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
+      Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
+    if (existing) {
+      let saved = existing;
+      if ((existing.customer_lat == null || existing.customer_lng == null) && hasLocation) {
+        const {data:updated,error:updateError} = await supabase.from('customer_device_addresses')
+          .update({customer_lat:latitude,customer_lng:longitude}).eq('id',existing.id).select().single();
+        if (updateError) return res.status(500).json({success:false,message:updateError.message});
+        saved = updated;
+      }
+      return res.json({success:true,already_saved:true,address:saved});
+    }
+    const payload = {device_key:deviceKey,address_key:addressKey,address,pin_code:pinCode,label,
+      customer_lat:hasLocation?latitude:null,customer_lng:hasLocation?longitude:null};
+    const {data,error} = await supabase.from('customer_device_addresses').insert(payload).select().single();
+    if (error) {
+      if (error.code === '23505') {
+        const {data:duplicate} = await supabase.from('customer_device_addresses').select('*')
+          .eq('device_key',deviceKey).eq('address_key',addressKey).maybeSingle();
+        if (duplicate) return res.json({success:true,already_saved:true,address:duplicate});
+      }
+      return res.status(500).json({success:false,message:error.message});
+    }
+    return res.status(201).json({success:true,already_saved:false,address:data});
+  } catch (error) { return res.status(500).json({success:false,message:error.message}); }
+});
+
  // ================= CUSTOMER: VIEW ONE SAVED ORDER STATUS =================
 
 app.get(
