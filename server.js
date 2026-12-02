@@ -469,6 +469,30 @@ function readCustomerDeviceKey(req, res) {
   catch (_) { res.status(400).json({success:false,message:'फोन की पहचान उपलब्ध नहीं है।'}); return null; }
 }
 
+app.post('/api/device/claim-orders', async (req, res) => {
+  try {
+    const deviceKey = readCustomerDeviceKey(req, res);
+    if (!deviceKey) return;
+    const claims = Array.isArray(req.body.orders) ? req.body.orders.slice(0,200) : [];
+    let linked = 0;
+    for (const claim of claims) {
+      const orderId = String(claim.id || '').trim();
+      const token = String(claim.customer_order_token || '').trim();
+      if (!orderId || !safeTokenEqual(token,makeCustomerOrderToken(orderId))) continue;
+      const {data:existing,error:readError} = await supabase.from('orders')
+        .select('id,device_key').eq('id',orderId).maybeSingle();
+      if (readError || !existing) continue;
+      if (existing.device_key && existing.device_key !== deviceKey) continue;
+      if (!existing.device_key) {
+        const {error:updateError} = await supabase.from('orders').update({device_key:deviceKey})
+          .eq('id',orderId).is('device_key',null);
+        if (!updateError) linked++;
+      }
+    }
+    return res.json({success:true,linked});
+  } catch (error) { return res.status(500).json({success:false,message:error.message}); }
+});
+
 app.get('/api/device/orders', async (req, res) => {
   try {
     const deviceKey = readCustomerDeviceKey(req, res);
