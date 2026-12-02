@@ -181,6 +181,8 @@ button.gray{background:#667085}
 <div class="row"><button id="refreshAccounts">हिसाब रिफ्रेश करें</button></div>
 <div id="accountSummary" class="muted">लोड होने की प्रतीक्षा…</div>
 <div id="accountOrders"></div>
+<h3>Cancelled ऑर्डर और कारण</h3>
+<div id="cancelledOrders"></div>
 <hr>
 <h3>दुकानवार बकाया</h3>
 <div id="shopAccounts"><p class="muted">दुकानवार हिसाब लोड हो रहा है…</p></div>
@@ -1008,17 +1010,23 @@ $('addShopBtn').onclick=async()=>{
 };
 $('refreshShops').onclick=loadShops;
 
+function validMoney(value){
+ if(value===null||value===undefined||String(value).trim()==='')return null;
+ const n=Number(value);
+ return Number.isFinite(n)&&n>=0?n:null;
+}
 function orderItemSubtotal(o){
- if(Number.isFinite(Number(o.item_subtotal)) && o.item_subtotal!==null && o.item_subtotal!==undefined) return Number(o.item_subtotal);
+ const direct=validMoney(o.item_subtotal);
+ if(direct!==null)return direct;
  if(!Array.isArray(o.items))return null;
  let sum=0,found=false;
  for(const it of o.items){
   if(!it||typeof it!=='object')continue;
-  const qty=Number(it.qty??it.quantity??1);
-  const unit=Number(it.price??it.unit_price??it.product_price);
-  const line=Number(it.total_price??it.subtotal);
-  if(Number.isFinite(line)&&line>=0){sum+=line;found=true;}
-  else if(Number.isFinite(unit)&&unit>=0&&Number.isFinite(qty)&&qty>0){sum+=unit*qty;found=true;}
+  const qty=validMoney(it.qty??it.quantity??1);
+  const line=validMoney(it.total_price)??validMoney(it.subtotal);
+  const unit=validMoney(it.price)??validMoney(it.unit_price)??validMoney(it.product_price);
+  if(line!==null){sum+=line;found=true;}
+  else if(unit!==null&&qty!==null&&qty>0){sum+=unit*qty;found=true;}
  }
  return found?sum:null;
 }
@@ -1058,6 +1066,7 @@ async function loadAccounts(){
    <p class="muted">Cancelled ऑर्डर पर कोई हिस्सा नहीं जोड़ा गया। दुकानवार बकाया में केवल Delivered और दुकान से जुड़े ऑर्डर शामिल हैं। जिन ऑर्डर में दुकान नहीं चुनी गई, उन्हें नीचे जोड़ें।</p>`;
   renderShopAccounts();
   renderAccountOrders(delivered);
+  renderCancelledOrders(cancelled);
   renderPayments();
   $('accountsMsg').textContent='सर्वर से हिसाब लोड हो गया।';
  }catch(e){$('accountsMsg').textContent='हिसाब लोड नहीं हुआ: '+e.message;}
@@ -1127,6 +1136,14 @@ window.assignOrderShop=async encodedId=>{
   if(btn)btn.disabled=false;
  }
 };
+function renderCancelledOrders(orders){
+ $('cancelledOrders').innerHTML=orders.length?orders.map(o=>{
+  const reason=o.cancellation_reason||o.cancel_reason||o.cancellationReason||'रिकॉर्ड में कारण दर्ज नहीं है';
+  return `<article class="order"><b>ऑर्डर #${esc(o.id)} — ${esc(o.customer_name||'')}</b>
+   <p>स्थिति: Cancelled</p><p>कारण: ${esc(reason)}</p>
+   <p class="muted">रद्द ऑर्डर पर दुकान कमीशन या ₹5 शुल्क नहीं जोड़ा गया।</p></article>`;
+ }).join(''):'<p class="muted">कोई Cancelled ऑर्डर नहीं है।</p>';
+}
 function renderPayments(){
  $('paymentsList').innerHTML=accountingPayments.length?accountingPayments.map(p=>`<p>${esc(shopName(p.shop_id))} — ${money2(p.amount)} — ${esc(p.note||'')} <span class="muted">${esc(new Date(p.paid_at).toLocaleString())}</span></p>`).join(''):'अभी कोई भुगतान प्रविष्टि नहीं।';
 }
