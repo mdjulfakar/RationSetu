@@ -2472,42 +2472,73 @@ return (
         <Text style={styles.title}>
           {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
         </Text>
-        <View style={{flexDirection:'row', gap:12, alignItems:'center'}}>
-          <TouchableOpacity
-            style={[styles.row, {flex:1, justifyContent:'space-between'}]}
-            onPress={() => setScreen('settings')}
-            accessibilityRole="button">
-            <Text style={styles.item}>{language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text>
-            <Text style={styles.item}>›</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.row, {flex:1, justifyContent:'space-between'}]}
-            onPress={logoutCustomer}
-            accessibilityRole="button">
-            <Text style={{color:'#b42318', fontWeight:'bold'}}>
-              {language === 'en' ? 'Logout' : 'लॉगआउट'}
-            </Text>
-            <Text style={{color:'#b42318', fontWeight:'bold'}}>›</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={[styles.row, {justifyContent:'space-between'}]}
+          onPress={() => setScreen('settings')}
+          accessibilityRole="button">
+          <Text style={styles.item}>{language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text>
+          <Text style={styles.item}>›</Text>
+        </TouchableOpacity>
       </ScrollView>
     )}
 
-    {['settings', 'addresses', 'addAddress', 'support', 'about'].includes(screen) && (
+    {['settings', 'customerDetails', 'addresses', 'addAddress', 'support', 'about', 'languageSettings', 'locationSettings', 'notificationsSettings', 'privacy', 'terms', 'paymentInfo', 'customerCare', 'contactSupport', 'complaints', 'faq', 'privacySecurity', 'refundPolicy'].includes(screen) && (
       <ScrollView style={styles.body}>
         <Text style={styles.title}>{
-          screen === 'settings'
-            ? (language === 'en' ? 'Settings' : 'सेटिंग्स')
-            : screen === 'addresses'
-              ? (language === 'en' ? 'My Address' : 'मेरा पता')
-              : screen === 'addAddress'
-                ? (language === 'en' ? 'Add New Address' : 'नया पता जोड़ें')
-                : screen === 'support'
-                  ? (language === 'en' ? 'Support' : 'सहायता')
-                  : (language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में')
+          ({
+            settings: language === 'en' ? 'Settings' : 'सेटिंग्स',
+            customerDetails: language === 'en' ? 'My Profile' : 'मेरी प्रोफाइल',
+            addresses: language === 'en' ? 'My Saved Addresses' : 'मेरे सेव किए गए पते',
+            addAddress: language === 'en' ? 'Add New Address' : 'नया पता जोड़ें',
+            support: language === 'en' ? 'Support' : 'सहायता',
+            about: language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में',
+            languageSettings: language === 'en' ? 'Language' : 'भाषा',
+            locationSettings: language === 'en' ? 'Location and GPS' : 'लोकेशन और GPS',
+            notificationsSettings: language === 'en' ? 'Notifications' : 'नोटिफिकेशन',
+            privacy: language === 'en' ? 'Privacy Policy' : 'प्राइवेसी पॉलिसी',
+            terms: language === 'en' ? 'Terms and Conditions' : 'नियम और शर्तें',
+            paymentInfo: language === 'en' ? 'Payment Information' : 'भुगतान की जानकारी',
+            customerCare: language === 'en' ? 'Customer Care' : 'कस्टमर केयर',
+            contactSupport: language === 'en' ? 'Contact Support' : 'सहायता से संपर्क करें',
+            complaints: language === 'en' ? 'Complaints' : 'शिकायत',
+            faq: language === 'en' ? 'Help / FAQ' : 'मदद / सामान्य सवाल',
+            privacySecurity: language === 'en' ? 'Privacy and Security' : 'प्राइवेसी और सुरक्षा',
+            refundPolicy: language === 'en' ? 'Refund and Cancellation Policy' : 'रिफंड और कैंसिलेशन पॉलिसी'
+          })[screen]
         }</Text>
 
         {screen === 'settings' && (
+          <>
+            <Text style={styles.title}>{language === 'en' ? 'Customer Account' : 'ग्राहक खाता'}</Text>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('customerDetails')}><Text style={styles.item}>{language === 'en' ? 'My Profile' : 'मेरी प्रोफाइल'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('addresses')}><Text style={styles.item}>{language === 'en' ? 'My Saved Addresses' : 'मेरे सेव किए गए पते'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('myorders')}><Text style={styles.item}>{language === 'en' ? 'My Orders' : 'मेरे ऑर्डर'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('paymentInfo')}><Text style={styles.item}>{language === 'en' ? 'Payment Information' : 'भुगतान की जानकारी'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+
+            <Text style={styles.title}>{language === 'en' ? 'Customer Support' : 'ग्राहक सहायता'}</Text>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('customerCare')}><Text style={styles.item}>{language === 'en' ? 'Customer Care' : 'कस्टमर केयर'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('contactSupport')}><Text style={styles.item}>{language === 'en' ? 'Contact Support' : 'सहायता से संपर्क करें'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('complaints')}><Text style={styles.item}>{language === 'en' ? 'Complaints' : 'शिकायत'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('faq')}><Text style={styles.item}>{language === 'en' ? 'Help / FAQ' : 'मदद / सामान्य सवाल'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+
+            <Text style={styles.title}>{language === 'en' ? 'App Settings' : 'ऐप सेटिंग्स'}</Text>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('languageSettings')}><Text style={styles.item}>{language === 'en' ? 'Choose Language' : 'भाषा चुनें'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('locationSettings')}><Text style={styles.item}>{language === 'en' ? 'Location and GPS' : 'लोकेशन और GPS'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('notificationsSettings')}><Text style={styles.item}>{language === 'en' ? 'Notifications' : 'नोटिफिकेशन'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('privacySecurity')}><Text style={styles.item}>{language === 'en' ? 'Privacy & Security' : 'प्राइवेसी और सुरक्षा'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+
+            <Text style={styles.title}>{language === 'en' ? 'Legal & Information' : 'कानूनी जानकारी और विवरण'}</Text>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('privacy')}><Text style={styles.item}>{language === 'en' ? 'Privacy Policy' : 'प्राइवेसी पॉलिसी'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('terms')}><Text style={styles.item}>{language === 'en' ? 'Terms and Conditions' : 'नियम और शर्तें'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('refundPolicy')}><Text style={styles.item}>{language === 'en' ? 'Refund & Cancellation Policy' : 'रिफंड और कैंसिलेशन पॉलिसी'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('about')}><Text style={styles.item}>{language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+
+            <Text style={styles.title}>{language === 'en' ? 'Account' : 'खाता'}</Text>
+            <TouchableOpacity style={styles.row} onPress={() => Alert.alert(language === 'en' ? 'Logout' : 'लॉगआउट', language === 'en' ? 'Do you want to log out?' : 'क्या आप लॉगआउट करना चाहते हैं?', [{text: language === 'en' ? 'Cancel' : 'रद्द करें', style:'cancel'}, {text: language === 'en' ? 'Logout' : 'लॉगआउट', style:'destructive', onPress: logoutCustomer}])}><Text style={{color:'#b42318',fontWeight:'bold'}}>{language === 'en' ? 'Logout' : 'लॉगआउट'}</Text><Text style={{color:'#b42318',fontWeight:'bold'}}>›</Text></TouchableOpacity>
+          </>
+        )}
+
+        {screen === 'customerDetails' && (
           <>
         <Text style={styles.title}>
           {language === 'en' ? 'Personal Details' : 'व्यक्तिगत जानकारी'}
@@ -2751,7 +2782,7 @@ return (
         )}
           </>
         )}
-        {screen === 'settings' && (
+        {screen === 'languageSettings' && (
           <>
         <View style={styles.dividerLine} />
 
@@ -2781,6 +2812,83 @@ return (
           <Text style={styles.languageMark}>{language === 'en' ? '✓' : ''}</Text>
         </TouchableOpacity>
           </>
+        )}
+        {screen === 'locationSettings' && (
+          <View style={styles.card}>
+            <Text style={styles.item}>{language === 'en' ? 'Saved location and GPS' : 'सेव लोकेशन और GPS'}</Text>
+            <Text style={styles.muted}>{language === 'en' ? 'Your saved address GPS is reused for future orders. Manage saved addresses and GPS below.' : 'आपके पते की सेव की गई GPS लोकेशन आगे के ऑर्डर में दोबारा इस्तेमाल होगी। नीचे अपने पते और GPS मैनेज करें।'}</Text>
+            {button(language === 'en' ? 'Manage Addresses and GPS' : 'पते और GPS मैनेज करें', () => setScreen('addresses'), true)}
+          </View>
+        )}
+        {screen === 'notificationsSettings' && (
+          <View style={styles.card}>
+            <Text style={styles.item}>{language === 'en' ? 'Notifications' : 'नोटिफिकेशन'}</Text>
+            <Text style={styles.muted}>{language === 'en' ? 'Order updates are shown in the app. You can manage BILJEO notification permission from your phone Settings.' : 'ऑर्डर अपडेट ऐप में दिखते हैं। BILJEO की नोटिफिकेशन अनुमति आप फोन की Settings में मैनेज कर सकते हैं।'}</Text>
+            {button(language === 'en' ? 'Open Phone Settings' : 'फोन सेटिंग्स खोलें', () => Linking.openSettings())}
+          </View>
+        )}
+        {screen === 'privacy' && (
+          <View style={styles.card}>
+            <Text style={styles.item}>{language === 'en' ? 'Privacy Policy' : 'प्राइवेसी पॉलिसी'}</Text>
+            <Text style={styles.muted}>{language === 'en' ? 'Read how BILJEO handles customer profile, address, location and order information.' : 'जानें कि BILJEO ग्राहक की प्रोफाइल, पता, लोकेशन और ऑर्डर की जानकारी कैसे संभालता है।'}</Text>
+            {button(language === 'en' ? 'Open Privacy Policy' : 'प्राइवेसी पॉलिसी खोलें', () => Linking.openURL('https://sites.google.com/view/rationsetu/home?authuser=1'), true)}
+          </View>
+        )}
+        {screen === 'terms' && (
+          <View style={styles.card}>
+            <Text style={styles.item}>{language === 'en' ? 'Terms and Conditions' : 'नियम और शर्तें'}</Text>
+            <Text style={styles.muted}>{language === 'en' ? 'Orders are subject to product availability and the delivery details shown at checkout. Payment is currently Cash on Delivery. Please provide an accurate delivery address and contact number.' : 'ऑर्डर सामान की उपलब्धता और चेकआउट पर दिखाई गई डिलीवरी जानकारी के अनुसार पूरे किए जाएंगे। फिलहाल भुगतान डिलीवरी पर नकद (COD) है। कृपया सही डिलीवरी पता और मोबाइल नंबर दें।'}</Text>
+          </View>
+        )}
+        {screen === 'paymentInfo' && (
+          <View style={styles.card}>
+            <Text style={styles.item}>{language === 'en' ? 'Cash on Delivery (COD)' : 'डिलीवरी पर नकद भुगतान (COD)'}</Text>
+            <Text style={styles.muted}>{language === 'en' ? 'Cash on Delivery is the currently available payment method. Pay the delivery amount when your order arrives.' : 'फिलहाल भुगतान का तरीका Cash on Delivery (COD) है। ऑर्डर मिलने पर डिलीवरी के समय भुगतान करें।'}</Text>
+          </View>
+        )}
+        {screen === 'customerCare' && (
+          <View style={styles.supportBox}>
+            <Text style={styles.supportTitle}>{language === 'en' ? 'Customer Care' : 'कस्टमर केयर'}</Text>
+            {button(t('callSupport'), callSupport, true)}
+            {button(t('contactWhatsApp'), openWhatsApp)}
+          </View>
+        )}
+        {screen === 'contactSupport' && (
+          <View style={styles.supportBox}>
+            <Text style={styles.supportTitle}>{language === 'en' ? 'Contact Support' : 'सहायता से संपर्क करें'}</Text>
+            {button(t('emailSupport'), openSupportEmail, true)}
+            <Text style={styles.supportDetail}>{SUPPORT_EMAIL}</Text>
+          </View>
+        )}
+        {screen === 'complaints' && (
+          <View style={styles.card}>
+            <Text style={styles.item}>{language === 'en' ? 'Register a Complaint' : 'शिकायत दर्ज करें'}</Text>
+            <Text style={styles.muted}>{language === 'en' ? 'For an order or delivery complaint, contact BILJEO support and include your order number and complaint details.' : 'ऑर्डर या डिलीवरी की शिकायत के लिए BILJEO सहायता से संपर्क करें और अपना ऑर्डर नंबर तथा शिकायत का विवरण दें।'}</Text>
+            {button(t('emailSupport'), openSupportEmail, true)}
+            {button(t('callSupport'), callSupport)}
+          </View>
+        )}
+        {screen === 'faq' && (
+          <View style={styles.card}>
+            <Text style={styles.item}>{language === 'en' ? 'How do I place an order?' : 'ऑर्डर कैसे करें?'}</Text>
+            <Text style={styles.muted}>{language === 'en' ? 'Choose products, add them to your cart, enter your name, mobile number and delivery address, then place the COD order.' : 'सामान चुनें, कार्ट में जोड़ें, अपना नाम, मोबाइल नंबर और डिलीवरी पता भरें, फिर COD ऑर्डर करें।'}</Text>
+            <Text style={styles.item}>{language === 'en' ? 'How can I check order status?' : 'ऑर्डर का स्टेटस कैसे देखें?'}</Text>
+            <Text style={styles.muted}>{language === 'en' ? 'Open My Orders from Settings to view order status and updates.' : 'ऑर्डर का स्टेटस और अपडेट देखने के लिए Settings में My Orders खोलें।'}</Text>
+          </View>
+        )}
+        {screen === 'privacySecurity' && (
+          <View style={styles.card}>
+            <Text style={styles.item}>{language === 'en' ? 'Privacy and Security' : 'प्राइवेसी और सुरक्षा'}</Text>
+            <Text style={styles.muted}>{language === 'en' ? 'Keep your phone secure. Your order history and saved addresses are linked to this device identity. Read the Privacy Policy for details.' : 'अपने फोन को सुरक्षित रखें। आपके ऑर्डर इतिहास और सेव पते इस डिवाइस की पहचान से जुड़े हैं। अधिक जानकारी के लिए प्राइवेसी पॉलिसी पढ़ें।'}</Text>
+            {button(language === 'en' ? 'Open Privacy Policy' : 'प्राइवेसी पॉलिसी खोलें', () => setScreen('privacy'), true)}
+          </View>
+        )}
+        {screen === 'refundPolicy' && (
+          <View style={styles.card}>
+            <Text style={styles.item}>{language === 'en' ? 'Refund and Cancellation Policy' : 'रिफंड और कैंसिलेशन पॉलिसी'}</Text>
+            <Text style={styles.muted}>{language === 'en' ? 'You may request cancellation before the order is processed. For an incorrect, damaged or missing item, contact support with your order number and details. Any refund or adjustment is reviewed by BILJEO support.' : 'ऑर्डर प्रोसेस होने से पहले आप कैंसिलेशन का अनुरोध कर सकते हैं। गलत, खराब या सामान कम मिलने पर ऑर्डर नंबर और विवरण के साथ सहायता से संपर्क करें। रिफंड या समायोजन की जाँच BILJEO सहायता करेगी।'}</Text>
+            {button(t('emailSupport'), openSupportEmail, true)}
+          </View>
         )}
         {screen === 'support' && (
           <>
