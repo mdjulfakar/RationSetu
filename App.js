@@ -1022,9 +1022,9 @@ function changeQuantity(id, difference) {
         customer_lng: position.coords.longitude,
       };
     }   async function ensureAddressLocationSaved(phoneValue, addressValue, pinValue) {
-      const cleanPhone = String(phoneValue || '').replace(/\\D/g, '');
-      const cleanAddress = String(addressValue || '').trim().toLowerCase().replace(/\\s+/g, ' ');
-      const cleanPin = String(pinValue || '').replace(/\\D/g, '').slice(0, 6);
+      const cleanPhone = String(phoneValue || '').replace(/\D/g, '');
+      const cleanAddress = String(addressValue || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const cleanPin = String(pinValue || '').replace(/\D/g, '').slice(0, 6);
       const locationKey = `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}:${cleanPin}`;
       const savedText = await AsyncStorage.getItem(locationKey);
       if (savedText) {
