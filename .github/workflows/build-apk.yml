@@ -8,6 +8,7 @@ on:
       - main
       - feature/dec-2026-nine-updates
       - feature/175-plus-192-accounting-final
+      - fix/remaining-five-dec-2026
 
 jobs:
   build:
