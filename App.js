@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Alert,
   SafeAreaView,
@@ -12,6 +12,7 @@ import {
   Image,
   Linking,
   AppState,
+  BackHandler,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
@@ -420,7 +421,26 @@ export default function App() {
     },
   });
 
-  const [screen, setScreen] = useState('home');
+  const [screen, setScreenState] = useState('home');
+  const screenHistoryRef = useRef([]);
+  function setScreen(nextScreen) {
+    setScreenState(currentScreen => {
+      if (nextScreen !== currentScreen) screenHistoryRef.current.push(currentScreen);
+      return nextScreen;
+    });
+  }
+  function goBackOneScreen() {
+    const previousScreen = screenHistoryRef.current.pop();
+    setScreenState(previousScreen || 'home');
+  }
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (screen === 'home') return false;
+      goBackOneScreen();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [screen]);
   const [showSplash, setShowSplash] = useState(true);
   const [language, setLanguage] = useState('hi');
   useEffect(() => {
@@ -2027,6 +2047,17 @@ async function saveProductPriceStock(product) {
   }
 }
 
+function confirmLogoutCustomer() {
+  Alert.alert(
+    language === 'en' ? 'Confirm logout' : 'लॉगआउट की पुष्टि करें',
+    language === 'en' ? 'Are you sure you want to log out?' : 'क्या आप वाकई लॉगआउट करना चाहते हैं?',
+    [
+      {text: language === 'en' ? 'Cancel' : 'रद्द करें', style: 'cancel'},
+      {text: language === 'en' ? 'Logout' : 'लॉगआउट', style: 'destructive', onPress: logoutCustomer},
+    ],
+  );
+}
+
 async function logoutCustomer() {
   try {
     await AsyncStorage.removeItem(PROFILE_KEY);
@@ -2407,7 +2438,7 @@ return (
         ))}
         <TouchableOpacity
           style={[styles.row, {justifyContent: 'space-between'}]}
-          onPress={logoutCustomer}
+          onPress={confirmLogoutCustomer}
           accessibilityRole="button">
           <Text style={{color: '#b42318', fontWeight: 'bold'}}>
             {language === 'en' ? 'Logout' : 'लॉगआउट'}
