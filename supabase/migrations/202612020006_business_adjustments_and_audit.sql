@@ -73,3 +73,13 @@ drop trigger if exists rationsetu_business_order_links_audit on public.rationset
 create trigger rationsetu_business_order_links_audit
 after insert or update or delete on public.rationsetu_business_order_links
 for each row execute function public.rationsetu_business_audit_trigger();
+
+drop trigger if exists rationsetu_business_entries_audit on public.rationsetu_business_entries;
+create trigger rationsetu_business_entries_audit
+after insert or update or delete on public.rationsetu_business_entries
+for each row execute function public.rationsetu_business_audit_trigger();
+
+drop trigger if exists rationsetu_business_rates_audit on public.rationsetu_business_rate_items;
+create trigger rationsetu_business_rates_audit
+after insert or update or delete on public.rationsetu_business_rate_items
+for each row execute function public.rationsetu_business_audit_trigger();
