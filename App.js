@@ -2510,7 +2510,7 @@ return (
         {screen === 'settings' && (
           <>
         <Text style={styles.title}>
-          {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
+          {language === 'en' ? 'Personal Details' : 'व्यक्तिगत जानकारी'}
         </Text>
         <View style={{gap:8, marginBottom:12}}>
           {button(language==='en'?'My Addresses':'मेरे पते',()=>setScreen('addresses'))}
@@ -2805,7 +2805,7 @@ return (
         </View>
           </>
         )}
-        {button(language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ', () => setScreen('profile'))}
+        {button(screen === 'settings' ? (language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ') : (language === 'en' ? 'Back to Settings' : 'सेटिंग्स पर वापस जाएँ'), () => setScreen(screen === 'settings' ? 'profile' : 'settings'))}
       </ScrollView>
     )}
 
