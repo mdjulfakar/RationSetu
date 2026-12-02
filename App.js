@@ -2651,6 +2651,7 @@ return (
             })}
           </View>
         ))}
+        {button(language === 'en' ? 'Add New Address' : 'नया पता जोड़ें', () => setScreen('addAddress'), true)}
           </>
         )}
         {screen === 'addAddress' && (
@@ -2727,7 +2728,7 @@ return (
         <View style={styles.dividerLine} />
 
         <Text style={styles.title}>
-          {language === 'en' ? 'Settings' : 'सेटिंग्स'}
+          {language === 'en' ? 'Choose Language' : 'भाषा चुनें'}
         </Text>
         <Text style={styles.item}>{t('language')} / Language</Text>
         <Text style={styles.muted}>{t('chooseLanguage')}</Text>
