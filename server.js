@@ -1655,21 +1655,80 @@ app.post("/api/admin/shop-payments", requireAdmin, async (req, res) => {
 
 app.get("/api/admin/business/summary", requireAdmin, async (req, res) => {
   try {
-    const [{data:shops,error:shopsError},{data:entries,error:entriesError},{data:settlements,error:settlementsError},{data:orderLinks,error:linksError}]=await Promise.all([
+    const [{data:shops,error:shopsError},{data:entries,error:entriesError},{data:settlements,error:settlementsError},{data:orderLinks,error:linksError},{data:adjustments,error:adjustmentsError},{data:auditLogs,error:auditError}]=await Promise.all([
       supabase.from("rationsetu_business_shops").select("*").order("shop_number",{ascending:true}),
       supabase.from("rationsetu_business_entries").select("*").order("entry_date",{ascending:false}),
       supabase.from("rationsetu_business_settlements").select("*").order("entry_date",{ascending:false}),
-      supabase.from("rationsetu_business_order_links").select("*")
+      supabase.from("rationsetu_business_order_links").select("*"),
+      supabase.from("rationsetu_business_adjustments").select("*").order("created_at",{ascending:false}),
+      supabase.from("rationsetu_business_audit_logs").select("*").order("created_at",{ascending:false}).limit(200)
     ]);
-    if(shopsError)throw shopsError;if(entriesError)throw entriesError;if(settlementsError)throw settlementsError;if(linksError)throw linksError;
+    if(shopsError)throw shopsError;if(entriesError)throw entriesError;if(settlementsError)throw settlementsError;if(linksError)throw linksError;if(adjustmentsError)throw adjustmentsError;if(auditError)throw auditError;
     const shopTotals={};
-    for(const shop of shops||[])shopTotals[shop.id]={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
-    const totals={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
+    for(const shop of shops||[])shopTotals[shop.id]={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformAdjustment:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
+    const totals={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformAdjustment:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
     for(const e of entries||[]){const b=shopTotals[e.shop_id];if(!b||e.entry_type==="app_expense")continue;if(e.entry_type==="delivery"){b.deliveryGross+=Number(e.gross_amount||0);b.deliveryPerson+=Number(e.delivery_person_amount||0);b.deliveryPlatform+=Number(e.delivery_platform_amount||0);}else{b.shopGross+=Number(e.gross_amount||0);b.shopkeeper+=Number(e.shopkeeper_amount||0);b.platform+=Number(e.platform_amount||0);}}
     for(const p of settlements||[])if(shopTotals[p.shop_id])shopTotals[p.shop_id].platformPaid+=Number(p.amount||0);
-    for(const b of Object.values(shopTotals)){b.platformOutstanding=Math.max(0,Number((b.platform-b.platformPaid).toFixed(2)));for(const k of Object.keys(totals))totals[k]+=b[k];}
-    totals.platformOutstanding=Math.max(0,Number((totals.platform-totals.platformPaid).toFixed(2)));
-    return res.json({success:true,shops:shops||[],entries:entries||[],settlements:settlements||[],orderLinks:orderLinks||[],totals,shopTotals,activeCount:(shops||[]).filter(s=>s.is_active).length,inactiveCount:(shops||[]).filter(s=>!s.is_active).length});
+    for(const a of adjustments||[])if(shopTotals[a.shop_id])shopTotals[a.shop_id].platformAdjustment+=Number(a.platform_adjustment||0);
+    for(const b of Object.values(shopTotals)){b.platformOutstanding=Math.max(0,Number((b.platform-b.platformPaid-b.platformAdjustment).toFixed(2)));for(const k of Object.keys(totals))totals[k]+=b[k];}
+    totals.platformOutstanding=Math.max(0,Number((totals.platform-totals.platformPaid-totals.platformAdjustment).toFixed(2)));
+    return res.json({success:true,shops:shops||[],entries:entries||[],settlements:settlements||[],orderLinks:orderLinks||[],adjustments:adjustments||[],auditLogs:auditLogs||[],totals,shopTotals,activeCount:(shops||[]).filter(s=>s.is_active).length,inactiveCount:(shops||[]).filter(s=>!s.is_active).length});
+  }catch(error){return res.status(500).json({success:false,message:error.message});}
+});
+
+// Record a refund/return adjustment without rewriting original ledger entries.
+app.post("/api/admin/business/adjustments", requireAdmin, async (req,res)=>{
+  try{
+    const order_id=String(req.body?.order_id||"").trim();
+    const adjustment_type=String(req.body?.adjustment_type||"").trim();
+    const product_amount=Number(req.body?.product_amount||0);
+    const delivery_amount=Number(req.body?.delivery_amount||0);
+    const reason=String(req.body?.reason||"").trim().slice(0,1000);
+    if(!order_id||!["refund","return"].includes(adjustment_type)||!reason||
+      !Number.isFinite(product_amount)||!Number.isFinite(delivery_amount)||
+      product_amount<0||delivery_amount<0||(product_amount===0&&delivery_amount===0)){
+      return res.status(400).json({success:false,message:"ऑर्डर, रिफंड/वापसी प्रकार, सही राशि और कारण भरें।"});
+    }
+    const {data:order,error:orderError}=await supabase.from("orders")
+      .select("id,status,item_subtotal,delivery_charge").eq("id",order_id).maybeSingle();
+    if(orderError)throw orderError;
+    if(!order)return res.status(404).json({success:false,message:"ऑर्डर नहीं मिला।"});
+    if(order.status!=="Delivered")return res.status(409).json({success:false,message:"समायोजन केवल Delivered ऑर्डर पर दर्ज हो सकता है।"});
+    const {data:link,error:linkError}=await supabase.from("rationsetu_business_order_links")
+      .select("shop_id").eq("order_id",order_id).maybeSingle();
+    if(linkError)throw linkError;
+    if(!link?.shop_id)return res.status(409).json({success:false,message:"पहले इस ऑर्डर को दुकान से जोड़ें।"});
+    const {data:prior,error:priorError}=await supabase.from("rationsetu_business_adjustments")
+      .select("product_amount,delivery_amount").eq("order_id",order_id);
+    if(priorError)throw priorError;
+    const alreadyProduct=(prior||[]).reduce((sum,row)=>sum+Number(row.product_amount||0),0);
+    const alreadyDelivery=(prior||[]).reduce((sum,row)=>sum+Number(row.delivery_amount||0),0);
+    if(alreadyProduct+product_amount>Number(order.item_subtotal||0)+0.001||
+      alreadyDelivery+delivery_amount>Number(order.delivery_charge||0)+0.001){
+      return res.status(400).json({success:false,message:"समायोजन की राशि मूल ऑर्डर की बची हुई राशि से अधिक है।"});
+    }
+    const idempotency_key=crypto.createHash("sha256")
+      .update([order_id,adjustment_type,product_amount.toFixed(2),delivery_amount.toFixed(2),reason.toLowerCase()].join("|"))
+      .digest("hex");
+    const row={
+      shop_id:link.shop_id,order_id,adjustment_type,
+      product_amount:Number(product_amount.toFixed(2)),
+      delivery_amount:Number(delivery_amount.toFixed(2)),
+      shopkeeper_adjustment:Number((product_amount*.97).toFixed(2)),
+      platform_adjustment:Number((product_amount*.03+delivery_amount*.10).toFixed(2)),
+      delivery_person_adjustment:Number((delivery_amount*.90).toFixed(2)),
+      delivery_platform_adjustment:Number((delivery_amount*.10).toFixed(2)),
+      reason,idempotency_key,created_by:"admin"
+    };
+    const {data,error}=await supabase.from("rationsetu_business_adjustments")
+      .insert(row).select().single();
+    if(error&&error.code==="23505"){
+      const {data:existing}=await supabase.from("rationsetu_business_adjustments")
+        .select("*").eq("idempotency_key",idempotency_key).maybeSingle();
+      return res.json({success:true,duplicate:true,adjustment:existing});
+    }
+    if(error)throw error;
+    return res.status(201).json({success:true,adjustment:data,message:"Refund/return adjustment दर्ज हो गया।"});
   }catch(error){return res.status(500).json({success:false,message:error.message});}
 });
 
