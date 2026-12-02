@@ -32,3 +32,14 @@ alter table public.rationsetu_shops enable row level security;
 alter table public.rationsetu_shop_payments enable row level security;
 
 -- The Node backend must use SUPABASE_SERVICE_ROLE_KEY. Never expose it in the app/browser.
+
+
+-- Seed the new shop/accounting list from the three existing #192 Admin shops.
+-- This is additive and idempotent; it does not alter the original Business ledger.
+insert into public.rationsetu_shops (name, address)
+select bs.name, coalesce(bs.address, '')
+from public.rationsetu_business_shops bs
+where not exists (
+  select 1 from public.rationsetu_shops s
+  where lower(s.name) = lower(bs.name)
+);
