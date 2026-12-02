@@ -257,9 +257,11 @@ app.post("/api/orders", async (req, res) => {
     } = req.body;
 
     const submittedPhone = String(req.body.mobile || "").replace(/\D/g, "");
-    let deviceKey;
-    try { deviceKey = makeCustomerDeviceKey(req.body.device_id); }
-    catch (_) { return res.status(400).json({success:false,message:'इस फोन की पहचान सत्यापित नहीं हो सकी।'}); }
+    let deviceKey = null;
+    if (req.body.device_id) {
+      try { deviceKey = makeCustomerDeviceKey(req.body.device_id); }
+      catch (_) { return res.status(400).json({success:false,message:'इस फोन की पहचान सत्यापित नहीं हो सकी।'}); }
+    }
 
     if (!/^[6-9]\d{9}$/.test(submittedPhone)) {
       return res.status(400).json({
