@@ -424,10 +424,8 @@ export default function App() {
   const [screen, setScreenState] = useState('home');
   const screenHistoryRef = useRef([]);
   function setScreen(nextScreen) {
-    setScreenState(currentScreen => {
-      if (nextScreen !== currentScreen) screenHistoryRef.current.push(currentScreen);
-      return nextScreen;
-    });
+    if (nextScreen !== screen) screenHistoryRef.current.push(screen);
+    setScreenState(nextScreen);
   }
   function goBackOneScreen() {
     const previousScreen = screenHistoryRef.current.pop();
@@ -2087,7 +2085,8 @@ async function logoutCustomer() {
     setPhone('');
     setAddress('');
     setPinCode('');
-    setScreen('home');
+    screenHistoryRef.current = [];
+    setScreenState('home');
     Alert.alert(
       language === 'en' ? 'Logged out' : 'लॉगआउट हो गया',
       language === 'en'
