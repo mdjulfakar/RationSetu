@@ -905,6 +905,7 @@ function changeQuantity(id, difference) {
       selectedAddressId: nextAddress.id,
     };
     try {
+      await ensureAddressLocationSaved(profilePhone, cleanAddress, nextAddress.pinCode);
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
       setDeliveryAddress('');
       setUseAlternateAddress(false);
@@ -979,6 +980,7 @@ function changeQuantity(id, difference) {
     };
 
     try {
+      await ensureAddressLocationSaved(cleanPhone, cleanAddress, cleanPin);
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
       setName(profile.name);
       setPhone(profile.phone);
@@ -1019,7 +1021,31 @@ function changeQuantity(id, difference) {
         customer_lat: position.coords.latitude,
         customer_lng: position.coords.longitude,
       };
-    }   async function loadOffers() {
+    }   async function ensureAddressLocationSaved(phoneValue, addressValue, pinValue) {
+      const cleanPhone = String(phoneValue || '').replace(/\\D/g, '');
+      const cleanAddress = String(addressValue || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+      const cleanPin = String(pinValue || '').replace(/\\D/g, '').slice(0, 6);
+      const locationKey = `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}:${cleanPin}`;
+      const savedText = await AsyncStorage.getItem(locationKey);
+      if (savedText) {
+        try {
+          const saved = JSON.parse(savedText);
+          if (
+            Number.isFinite(Number(saved.customer_lat)) &&
+            Number.isFinite(Number(saved.customer_lng)) &&
+            saved.customer_lat !== null &&
+            saved.customer_lng !== null
+          ) return saved;
+        } catch (error) {
+          // Replace invalid saved coordinates below.
+        }
+      }
+      const location = await getCustomerLocation();
+      await AsyncStorage.setItem(locationKey, JSON.stringify(location));
+      return location;
+    }
+
+   async function loadOffers() {
       try {
         const result = await apiRequest('/api/offers');
 
