@@ -894,8 +894,6 @@ function changeQuantity(id, difference) {
       return;
     }
     const nextAddresses = [...savedAddresses, nextAddress];
-    setSavedAddresses(nextAddresses);
-    setSelectedAddressId(nextAddress.id);
     const profile = {
       name: profileName.trim(),
       phone: profilePhone.replace(/\D/g, ''),
@@ -907,6 +905,8 @@ function changeQuantity(id, difference) {
     try {
       await ensureAddressLocationSaved(profilePhone, cleanAddress, nextAddress.pinCode);
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      setSavedAddresses(nextAddresses);
+      setSelectedAddressId(nextAddress.id);
       setDeliveryAddress('');
       setUseAlternateAddress(false);
       Alert.alert(t('success'), language === 'en' ? 'Address saved for future orders.' : 'दूसरा पता भविष्य के ऑर्डर के लिए सेव हो गया।');
