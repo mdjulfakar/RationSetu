@@ -1149,7 +1149,7 @@ function renderCancelledOrders(orders){
   const reason=o.cancellation_reason||o.cancel_reason||o.cancellationReason||'रिकॉर्ड में कारण दर्ज नहीं है';
   return `<article class="order"><b>ऑर्डर #${esc(o.id)} — ${esc(o.customer_name||'')}</b>
    <p>स्थिति: Cancelled</p><p>कारण: ${esc(reason)}</p>
-   <p class="muted">रद्द ऑर्डर पर दुकान कमीशन या ₹5 शुल्क नहीं जोड़ा गया।</p></article>`;
+   <p class="muted">रद्द ऑर्डर पर कोई दुकान कमीशन नहीं जोड़ा गया।</p></article>`;
  }).join(''):'<p class="muted">कोई Cancelled ऑर्डर नहीं है।</p>';
 }
 function renderPayments(){
