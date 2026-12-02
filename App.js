@@ -422,6 +422,7 @@ export default function App() {
   });
 
   const [screen, setScreen] = useState('home');
+  const [ordersReturnScreen, setOrdersReturnScreen] = useState('home');
   const [showSplash, setShowSplash] = useState(true);
   const [language, setLanguage] = useState('hi');
   useEffect(() => {
@@ -917,7 +918,7 @@ function changeQuantity(id, difference) {
         customer_lat:location.customer_lat ?? null,customer_lng:location.customer_lng ?? null}),
     });
     if (!result.success || !result.address) throw new Error(result.message || 'पता सेव नहीं हो पाया।');
-    return result.address;
+    return {address: result.address, alreadySaved: Boolean(result.already_saved)};
   }
 
   async function saveAdditionalAddress() {
@@ -951,13 +952,33 @@ function changeQuantity(id, difference) {
         language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
         language === 'en'
           ? 'This address has already been saved. Add a different address instead.'
-          : 'यह पता पहले से सेव है। कृपया कोई दूसरा पता दर्ज करें।',
+          : 'यह पता पहले से सेव है (Already Saved)।',
       );
       return;
     }
-    let serverAddress;
-    try { serverAddress = await saveDeviceAddress(nextAddress.address,nextAddress.pinCode,nextAddress.label); }
+    let serverResult;
+    try { serverResult = await saveDeviceAddress(nextAddress.address,nextAddress.pinCode,nextAddress.label); }
     catch(error) { Alert.alert(t('updateFailed'),error.message); return; }
+    const serverAddress = serverResult.address;
+    if (serverResult.alreadySaved) {
+      const existingAddress = {...nextAddress,id:String(serverAddress.id)};
+      const mergedAddresses = savedAddresses.some(item => String(item.id) === String(serverAddress.id))
+        ? savedAddresses
+        : [...savedAddresses, existingAddress];
+      setSavedAddresses(mergedAddresses);
+      setSelectedAddressId(String(serverAddress.id));
+      const profile = {
+        name: profileName.trim(),
+        phone: profilePhone.replace(/\\D/g, ''),
+        address: profileAddress.trim(),
+        pinCode: profilePinCode.trim(),
+        addresses: mergedAddresses,
+        selectedAddressId: String(serverAddress.id),
+      };
+      try { await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (error) { console.log('Address cache update error:', error.message); }
+      Alert.alert(language === 'en' ? 'Address already saved' : 'पता पहले से सेव है', language === 'en' ? 'This address has already been saved.' : 'यह पता पहले से सेव है (Already Saved)।');
+      return;
+    }
     const savedAddress = {...nextAddress,id:String(serverAddress.id)};
     const nextAddresses = [...savedAddresses,savedAddress];
     setSavedAddresses(nextAddresses);
@@ -974,7 +995,7 @@ function changeQuantity(id, difference) {
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
       setDeliveryAddress('');
       setUseAlternateAddress(false);
-      Alert.alert(t('success'), language === 'en' ? 'Address saved for future orders.' : 'दूसरा पता भविष्य के ऑर्डर के लिए सेव हो गया।');
+      Alert.alert(t('success'), language === 'en' ? 'Address saved successfully.' : 'आपका पता सफलतापूर्वक सेव हो गया है।');
     } catch (error) {
       Alert.alert(t('updateFailed'), error.message);
     }
@@ -1045,7 +1066,8 @@ function changeQuantity(id, difference) {
     };
 
     try {
-      const serverAddress = await saveDeviceAddress(cleanAddress,cleanPin,language === 'en' ? 'Home' : 'घर');
+      const serverResult = await saveDeviceAddress(cleanAddress,cleanPin,language === 'en' ? 'Home' : 'घर');
+      const serverAddress = serverResult.address;
       const finalAddresses = nextAddresses.map(item =>
         item.address.trim().toLowerCase().replace(/\s+/g,' ') === normalizedAddress && String(item.pinCode || '') === cleanPin
           ? {...item,id:String(serverAddress.id)} : item);
@@ -1058,15 +1080,13 @@ function changeQuantity(id, difference) {
       setPinCode(profile.pinCode);
       setSavedAddresses(profile.addresses);
       setSelectedAddressId(profile.selectedAddressId);
-      if (duplicateAddress) {
+      if (duplicateAddress || serverResult.alreadySaved) {
         Alert.alert(
           language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
-          language === 'en'
-            ? 'This address is already saved. The existing saved address will be reused.'
-            : 'आपका यह पता पहले से सेव है। आगे इसी सेव पते का इस्तेमाल होगा।',
+          language === 'en' ? 'This address has already been saved.' : 'यह पता पहले से सेव है (Already Saved)।',
         );
       } else {
-        Alert.alert(t('success'), t('profileSaved'));
+        Alert.alert(t('success'), language === 'en' ? 'Address saved successfully.' : 'आपका पता सफलतापूर्वक सेव हो गया है।');
       }
     } catch (error) {
       Alert.alert(t('updateFailed'), error.message);
@@ -2512,20 +2532,18 @@ return (
             <Text style={styles.title}>{language === 'en' ? 'Customer Account' : 'ग्राहक खाता'}</Text>
             <TouchableOpacity style={styles.row} onPress={() => setScreen('customerDetails')}><Text style={styles.item}>{language === 'en' ? 'My Profile' : 'मेरी प्रोफाइल'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
             <TouchableOpacity style={styles.row} onPress={() => setScreen('addresses')}><Text style={styles.item}>{language === 'en' ? 'My Saved Addresses' : 'मेरे सेव किए गए पते'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.row} onPress={() => setScreen('myorders')}><Text style={styles.item}>{language === 'en' ? 'My Orders' : 'मेरे ऑर्डर'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => { setOrdersReturnScreen('settings'); setScreen('myorders'); }}><Text style={styles.item}>{language === 'en' ? 'My Orders' : 'मेरे ऑर्डर'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
             <TouchableOpacity style={styles.row} onPress={() => setScreen('paymentInfo')}><Text style={styles.item}>{language === 'en' ? 'Payment Information' : 'भुगतान की जानकारी'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
 
             <Text style={styles.title}>{language === 'en' ? 'Customer Support' : 'ग्राहक सहायता'}</Text>
             <TouchableOpacity style={styles.row} onPress={() => setScreen('customerCare')}><Text style={styles.item}>{language === 'en' ? 'Customer Care' : 'कस्टमर केयर'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
             <TouchableOpacity style={styles.row} onPress={() => setScreen('contactSupport')}><Text style={styles.item}>{language === 'en' ? 'Contact Support' : 'सहायता से संपर्क करें'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.row} onPress={() => setScreen('complaints')}><Text style={styles.item}>{language === 'en' ? 'Complaints' : 'शिकायत'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => setScreen('complaints')}><Text style={styles.item}>{language === 'en' ? 'Register a Complaint' : 'शिकायत दर्ज करें'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
             <TouchableOpacity style={styles.row} onPress={() => setScreen('faq')}><Text style={styles.item}>{language === 'en' ? 'Help / FAQ' : 'मदद / सामान्य सवाल'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
 
             <Text style={styles.title}>{language === 'en' ? 'App Settings' : 'ऐप सेटिंग्स'}</Text>
             <TouchableOpacity style={styles.row} onPress={() => setScreen('languageSettings')}><Text style={styles.item}>{language === 'en' ? 'Choose Language' : 'भाषा चुनें'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.row} onPress={() => setScreen('locationSettings')}><Text style={styles.item}>{language === 'en' ? 'Location and GPS' : 'लोकेशन और GPS'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
             <TouchableOpacity style={styles.row} onPress={() => setScreen('notificationsSettings')}><Text style={styles.item}>{language === 'en' ? 'Notifications' : 'नोटिफिकेशन'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.row} onPress={() => setScreen('privacySecurity')}><Text style={styles.item}>{language === 'en' ? 'Privacy & Security' : 'प्राइवेसी और सुरक्षा'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
 
             <Text style={styles.title}>{language === 'en' ? 'Legal & Information' : 'कानूनी जानकारी और विवरण'}</Text>
             <TouchableOpacity style={styles.row} onPress={() => setScreen('privacy')}><Text style={styles.item}>{language === 'en' ? 'Privacy Policy' : 'प्राइवेसी पॉलिसी'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
@@ -2543,14 +2561,6 @@ return (
         <Text style={styles.title}>
           {language === 'en' ? 'Personal Details' : 'व्यक्तिगत जानकारी'}
         </Text>
-        <View style={{gap:8, marginBottom:12}}>
-          {button(language==='en'?'My Addresses':'मेरे पते',()=>setScreen('addresses'))}
-          {button(language==='en'?'Add New Address':'नया पता जोड़ें',()=>setScreen('addAddress'))}
-          {button(language==='en'?'Help & Support':'सहायता',()=>setScreen('support'))}
-          {button(language==='en'?'App Information':'ऐप की जानकारी',()=>setScreen('about'))}
-        </View>
-
-
         <Text style={styles.muted}>
           {language === 'en'
             ? 'Save your details once. They will be used automatically for future orders.'
@@ -2679,6 +2689,7 @@ return (
         <Text style={styles.muted}>
           {language === 'en' ? 'Choose the address to use for the next order.' : 'अगले ऑर्डर के लिए अपना सेव किया हुआ पता चुनें।'}
         </Text>
+        {button(language === 'en' ? 'Add New Address' : 'नया पता जोड़ें', () => setScreen('addAddress'), true)}
         {savedAddresses.map(item => (
           <View key={item.id} style={[styles.card, selectedAddressId === item.id && styles.selectedLanguage]}>
             <TouchableOpacity onPress={() => selectSavedAddress(item.id)}>
@@ -2913,7 +2924,7 @@ return (
         </View>
           </>
         )}
-        {button(screen === 'settings' ? (language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ') : (language === 'en' ? 'Back to Settings' : 'सेटिंग्स पर वापस जाएँ'), () => setScreen(screen === 'settings' ? 'profile' : 'settings'))}
+        {button(screen === 'settings' ? (language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ') : screen === 'addAddress' ? (language === 'en' ? 'Back to Addresses' : 'पते पर वापस जाएँ') : (language === 'en' ? 'Back to Settings' : 'सेटिंग्स पर वापस जाएँ'), () => setScreen(screen === 'settings' ? 'profile' : screen === 'addAddress' ? 'addresses' : 'settings'))}
       </ScrollView>
     )}
 
@@ -2989,7 +3000,9 @@ return (
           <Text style={styles.muted}>{t('noOrderForPhone')}</Text>
         )}
 
-        {button(t('goHome'), () => setScreen('home'), true)}
+        {ordersReturnScreen === 'settings'
+          ? button(language === 'en' ? 'Back to Settings' : 'सेटिंग्स पर वापस जाएँ', () => { setOrdersReturnScreen('home'); setScreen('settings'); }, true)
+          : button(t('goHome'), () => setScreen('home'), true)}
            </ScrollView>
     )}
     {screen === 'adminLogin' && (
