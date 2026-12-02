@@ -2430,52 +2430,62 @@ return (
 
     {screen === 'profile' && (
       <ScrollView style={styles.body}>
-        <Text style={styles.title}>
-          {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
-        </Text>
-        {[
-          {label: language === 'en' ? 'Settings' : 'सेटिंग्स', target: 'settings'},
-          {label: language === 'en' ? 'My Address' : 'मेरा पता', target: 'addresses'},
-          {label: language === 'en' ? 'Add New Address' : 'नया पता जोड़ें', target: 'addAddress'},
-          {label: language === 'en' ? 'Support' : 'सहायता', target: 'support'},
-          {label: language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में', target: 'about'},
-        ].map(item => (
-          <TouchableOpacity
-            key={item.target}
-            style={[styles.row, {justifyContent: 'space-between'}]}
-            onPress={() => setScreen(item.target)}
-            accessibilityRole="button">
-            <Text style={styles.item}>{item.label}</Text>
-            <Text style={styles.item}>›</Text>
-          </TouchableOpacity>
-        ))}
+        <Text style={styles.title}>{language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}</Text>
+        <TouchableOpacity
+          style={[styles.row, {justifyContent: 'space-between'}]}
+          onPress={() => setScreen('settings')}
+          accessibilityRole="button">
+          <Text style={styles.item}>{language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text>
+          <Text style={styles.item}>›</Text>
+        </TouchableOpacity>
         <TouchableOpacity
           style={[styles.row, {justifyContent: 'space-between'}]}
           onPress={confirmLogoutCustomer}
           accessibilityRole="button">
-          <Text style={{color: '#b42318', fontWeight: 'bold'}}>
-            {language === 'en' ? 'Logout' : 'लॉगआउट'}
-          </Text>
+          <Text style={{color: '#b42318', fontWeight: 'bold'}}>{language === 'en' ? 'Logout' : 'लॉगआउट'}</Text>
           <Text style={{color: '#b42318', fontWeight: 'bold'}}>›</Text>
         </TouchableOpacity>
       </ScrollView>
     )}
 
-    {['settings', 'addresses', 'addAddress', 'support', 'about'].includes(screen) && (
+    {['settings', 'addresses', 'addAddress', 'support', 'about', 'language', 'gps', 'notifications', 'privacy', 'terms'].includes(screen) && (
       <ScrollView style={styles.body}>
         <Text style={styles.title}>{
-          screen === 'settings'
-            ? (language === 'en' ? 'Settings' : 'सेटिंग्स')
-            : screen === 'addresses'
-              ? (language === 'en' ? 'My Address' : 'मेरा पता')
-              : screen === 'addAddress'
-                ? (language === 'en' ? 'Add New Address' : 'नया पता जोड़ें')
-                : screen === 'support'
-                  ? (language === 'en' ? 'Support' : 'सहायता')
-                  : (language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में')
+          screen === 'settings' ? (language === 'en' ? 'Settings' : 'सेटिंग्स') :
+          screen === 'language' ? (language === 'en' ? 'Choose Language' : 'भाषा चुनें') :
+          screen === 'addresses' ? (language === 'en' ? 'My Saved Addresses' : 'मेरे सेव पते') :
+          screen === 'addAddress' ? (language === 'en' ? 'Add New Address' : 'नया पता जोड़ें') :
+          screen === 'gps' ? (language === 'en' ? 'Location and GPS' : 'लोकेशन और GPS') :
+          screen === 'notifications' ? (language === 'en' ? 'Notifications' : 'नोटिफिकेशन') :
+          screen === 'privacy' ? (language === 'en' ? 'Privacy Policy' : 'गोपनीयता नीति') :
+          screen === 'terms' ? (language === 'en' ? 'Terms and Conditions' : 'नियम और शर्तें') :
+          screen === 'support' ? (language === 'en' ? 'Support' : 'सहायता') :
+          (language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में')
         }</Text>
 
         {screen === 'settings' && (
+          <View>
+            {[
+              {label: language === 'en' ? 'Choose Language' : 'भाषा चुनें', target: 'language'},
+              {label: language === 'en' ? 'My Saved Addresses' : 'मेरे सेव पते', target: 'addresses'},
+              {label: language === 'en' ? 'Location and GPS' : 'लोकेशन और GPS', target: 'gps'},
+              {label: language === 'en' ? 'Notifications' : 'नोटिफिकेशन', target: 'notifications'},
+              {label: language === 'en' ? 'Privacy Policy' : 'गोपनीयता नीति', target: 'privacy'},
+              {label: language === 'en' ? 'Terms and Conditions' : 'नियम और शर्तें', target: 'terms'},
+              {label: language === 'en' ? 'Help and Contact' : 'सहायता और संपर्क', target: 'support'},
+              {label: language === 'en' ? 'App Information' : 'ऐप की जानकारी', target: 'about'},
+            ].map(item => (
+              <TouchableOpacity key={item.target}
+                style={[styles.row, {justifyContent: 'space-between'}]}
+                onPress={() => setScreen(item.target)} accessibilityRole="button">
+                <Text style={styles.item}>{item.label}</Text>
+                <Text style={styles.item}>›</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {screen === 'addresses' && (
           <>
         <Text style={styles.title}>
           {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
@@ -2712,7 +2722,7 @@ return (
         )}
           </>
         )}
-        {screen === 'settings' && (
+        {screen === 'language' && (
           <>
         <View style={styles.dividerLine} />
 
@@ -2742,6 +2752,36 @@ return (
           <Text style={styles.languageMark}>{language === 'en' ? '✓' : ''}</Text>
         </TouchableOpacity>
           </>
+        )}
+        {screen === 'gps' && (
+          <View style={styles.card}>
+            <Text style={styles.muted}>{language === 'en' ? 'GPS is saved once for each address and reused for later orders on this phone.' : 'हर पते की GPS लोकेशन एक बार सेव होती है और इस फोन पर अगले ऑर्डर में दोबारा इस्तेमाल होती है।'}</Text>
+            {savedAddresses.map(item => (
+              <View key={'gps-'+item.id} style={styles.historyBox}>
+                <Text style={styles.item}>{item.label || item.address}</Text>
+                <Text style={styles.muted}>{item.address} · PIN {item.pinCode || '-'}</Text>
+              </View>
+            ))}
+            {button(language === 'en' ? 'Manage saved addresses and GPS' : 'सेव पते और GPS मैनेज करें', () => setScreen('addresses'), true)}
+          </View>
+        )}
+        {screen === 'notifications' && (
+          <View style={styles.card}>
+            <Text style={styles.muted}>{language === 'en' ? 'Order status refreshes automatically every 15 seconds while My Orders is open. To manage Android notification permission, open app settings.' : 'मेरे ऑर्डर स्क्रीन खुली रहने पर ऑर्डर स्टेटस हर 15 सेकंड में अपने आप अपडेट होता है। Android नोटिफिकेशन अनुमति मैनेज करने के लिए ऐप सेटिंग्स खोलें।'}</Text>
+            {button(language === 'en' ? 'Open Android App Settings' : 'Android ऐप सेटिंग्स खोलें', () => Linking.openSettings(), true)}
+          </View>
+        )}
+        {screen === 'privacy' && (
+          <View style={styles.card}>
+            <Text style={styles.muted}>{language === 'en' ? 'Read the BILJEO privacy policy on the official policy page.' : 'BILJEO की गोपनीयता नीति आधिकारिक पॉलिसी पेज पर पढ़ें।'}</Text>
+            {button(language === 'en' ? 'Open Privacy Policy' : 'गोपनीयता नीति खोलें', () => Linking.openURL('https://sites.google.com/view/rationsetu/home?authuser=1').catch(error => Alert.alert(t('updateFailed'), error.message)), true)}
+          </View>
+        )}
+        {screen === 'terms' && (
+          <View style={styles.card}>
+            <Text style={styles.muted}>{language === 'en' ? 'Orders are subject to the service area, displayed product prices, delivery charges, and cash-on-delivery terms shown in the app. For cancellation, refund, or return assistance, contact support.' : 'ऑर्डर ऐप में दिखाए गए सेवा क्षेत्र, सामान की कीमत, डिलीवरी चार्ज और कैश-ऑन-डिलीवरी नियमों के अनुसार होंगे। कैंसिलेशन, रिफंड या वापसी की सहायता के लिए सपोर्ट से संपर्क करें।'}</Text>
+            {button(language === 'en' ? 'Contact Support' : 'सपोर्ट से संपर्क करें', () => setScreen('support'), true)}
+          </View>
         )}
         {screen === 'support' && (
           <>
