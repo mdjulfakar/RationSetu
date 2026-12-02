@@ -969,7 +969,7 @@ function changeQuantity(id, difference) {
       setSelectedAddressId(String(serverAddress.id));
       const profile = {
         name: profileName.trim(),
-        phone: profilePhone.replace(/\\D/g, ''),
+        phone: profilePhone.replace(/\D/g, ''),
         address: profileAddress.trim(),
         pinCode: profilePinCode.trim(),
         addresses: mergedAddresses,
