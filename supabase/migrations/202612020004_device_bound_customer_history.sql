@@ -11,7 +11,7 @@ create table if not exists public.customer_device_addresses (
   device_key text not null,
   address_key text not null,
   address text not null,
-  pin_code text not null check (pin_code ~ '^\\d{6}$'),
+  pin_code text not null check (pin_code ~ '^[0-9]{6}$'),
   label text not null default 'सेव पता',
   customer_lat double precision,
   customer_lng double precision,
