@@ -1,9 +1,8 @@
 -- Revert the unapproved ₹5-per-order app expense.
 -- Product commission remains 3% of product sales; delivery commission remains 10% of delivery charges.
--- Remove only rows created by the unapproved BILJEO app-expense change.
+-- Remove all rows created by the unapproved app-expense feature.
 delete from public.rationsetu_business_entries
-where entry_type = 'app_expense'
-  and note like '₹5 BILJEO app expense per shop-linked delivered order%';
+where entry_type = 'app_expense';
 
 alter table public.rationsetu_business_entries
   drop constraint if exists rationsetu_business_entries_entry_type_check;
