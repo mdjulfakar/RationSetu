@@ -266,6 +266,8 @@ button.gray{background:#667085}
 <script>
 const API='https://rationsetu-service.onrender.com';
 let token=sessionStorage.getItem('rs_admin')||'';
+let ordersPollTimer=null;
+let ordersRefreshBusy=false;
 
 const $=x=>document.getElementById(x);
 const headers=()=>({
@@ -292,6 +294,7 @@ async function api(path,opt={}){
 }
 
 function showTab(tab){
+  if(ordersPollTimer){clearInterval(ordersPollTimer);ordersPollTimer=null;}
   ['products','orders','offers','shop','shops','accounts','business'].forEach(name=>{
     $(name+'Tab').classList.toggle('hidden',name!==tab);
 
@@ -303,7 +306,12 @@ function showTab(tab){
   });
 
   if(tab==='products')loadProducts();
-  if(tab==='orders')loadOrders();
+  if(tab==='orders'){
+    loadOrders();
+    ordersPollTimer=setInterval(()=>{
+      if(document.visibilityState==='visible'&&!ordersRefreshBusy)loadOrders();
+    },15000);
+  }
   if(tab==='offers')loadOffers();
   if(tab==='shops')loadShops();
   if(tab==='accounts')loadAccounts();
@@ -625,6 +633,8 @@ function orderWhatsAppUrl(o){
 $('refresh').onclick=loadOrders;
 
 async function loadOrders(){
+  if(ordersRefreshBusy)return;
+  ordersRefreshBusy=true;
   $('ordersMsg').textContent='लोड हो रहा है…';
 
   try{
@@ -712,6 +722,8 @@ $('summary').innerHTML = `
     if(/401|login required/i.test(e.message)){
       $('logout').click();
     }
+  }finally{
+    ordersRefreshBusy=false;
   }
 }
 
