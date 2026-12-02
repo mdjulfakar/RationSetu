@@ -665,6 +665,28 @@ export default function App() {
               : previous.orders,
           }));
         }
+        try {
+          const restored = await apiRequest('/api/device/orders', {headers: {'x-device-id': androidDeviceId}});
+          if (active && restored.success && Array.isArray(restored.orders)) {
+            setData(previous => {
+              const local = new Map(previous.orders.map(order => [String(order.id), order]));
+              return {...previous, orders: restored.orders.map(raw => {
+                const remote = normalizeOrder(raw), old = local.get(String(raw.id));
+                return {...old, ...remote, customerOrderToken: remote.customerOrderToken || old?.customerOrderToken || ''};
+              })};
+            });
+          }
+          const addressResult = await apiRequest('/api/device/addresses', {headers: {'x-device-id': androidDeviceId}});
+          if (active && addressResult.success && Array.isArray(addressResult.addresses)) {
+            const addresses = addressResult.addresses.map(item => ({id:String(item.id),label:item.label,address:item.address,pinCode:String(item.pin_code || ''),customer_lat:item.customer_lat,customer_lng:item.customer_lng}));
+            setSavedAddresses(addresses);
+            setSelectedAddressId(addresses[0]?.id || '');
+            const rawProfile = await AsyncStorage.getItem(PROFILE_KEY);
+            const profile = rawProfile ? JSON.parse(rawProfile) : {};
+            const nextProfile = {...profile,addresses,selectedAddressId:profile.selectedAddressId || addresses[0]?.id || ''};
+            await AsyncStorage.setItem(PROFILE_KEY,JSON.stringify(nextProfile));
+          }
+        } catch (syncError) { console.log('Device backup restore error:', syncError.message); }
         if (active) setDataLoaded(true);
       } catch (error) {
         console.log('Local storage read error:', error);
@@ -909,16 +931,20 @@ function changeQuantity(id, difference) {
       );
       return;
     }
-    const nextAddresses = [...savedAddresses, nextAddress];
+    let serverAddress;
+    try { serverAddress = await saveDeviceAddress(nextAddress.address,nextAddress.pinCode,nextAddress.label); }
+    catch(error) { Alert.alert(t('updateFailed'),error.message); return; }
+    const savedAddress = {...nextAddress,id:String(serverAddress.id)};
+    const nextAddresses = [...savedAddresses,savedAddress];
     setSavedAddresses(nextAddresses);
-    setSelectedAddressId(nextAddress.id);
+    setSelectedAddressId(savedAddress.id);
     const profile = {
       name: profileName.trim(),
       phone: profilePhone.replace(/\D/g, ''),
       address: profileAddress.trim(),
       pinCode: profilePinCode.trim(),
       addresses: nextAddresses,
-      selectedAddressId: nextAddress.id,
+      selectedAddressId: savedAddress.id,
     };
     try {
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
@@ -995,13 +1021,19 @@ function changeQuantity(id, difference) {
     };
 
     try {
+      const serverAddress = await saveDeviceAddress(cleanAddress,cleanPin,language === 'en' ? 'Home' : 'घर');
+      const finalAddresses = nextAddresses.map(item =>
+        item.address.trim().toLowerCase().replace(/\s+/g,' ') === normalizedAddress && String(item.pinCode || '') === cleanPin
+          ? {...item,id:String(serverAddress.id)} : item);
+      profile.addresses = finalAddresses;
+      profile.selectedAddressId = String(serverAddress.id);
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
       setName(profile.name);
       setPhone(profile.phone);
       setAddress(profile.address);
       setPinCode(profile.pinCode);
-      setSavedAddresses(nextAddresses);
-      setSelectedAddressId(nextSelectedAddressId);
+      setSavedAddresses(profile.addresses);
+      setSelectedAddressId(profile.selectedAddressId);
       if (duplicateAddress) {
         Alert.alert(
           language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
@@ -1323,6 +1355,7 @@ if (
 }
 
 
+        if (!deviceId) throw new Error('फोन की पहचान तैयार नहीं है। कृपया ऐप दोबारा खोलें।');
         const result = await apiRequest('/api/orders', {
           method: 'POST',
           body: JSON.stringify({
@@ -1334,6 +1367,7 @@ if (
             total_amount: orderTotal,
             customer_lat: customerLocation.customer_lat,
             customer_lng: customerLocation.customer_lng,
+            device_id: deviceId,
           }),
         });
 
@@ -1341,6 +1375,8 @@ if (
           throw new Error(result.message || t('orderNotSaved'));
         }
 
+        try { await saveDeviceAddress(customerAddress,customerPin,'सेव पता',customerLocation); }
+        catch(addressError) { console.log('Address backup error:',addressError.message); }
         const savedOrder = normalizeOrder({
           ...result.order,
           customer_name: result.order.customer_name || customerName,
