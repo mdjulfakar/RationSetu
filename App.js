@@ -1323,7 +1323,10 @@ const legacyAddressLocationKey =
 
 const savedLocationText =
   (await AsyncStorage.getItem(addressLocationKey)) ||
-  (await AsyncStorage.getItem(legacyAddressLocationKey));
+  (await AsyncStorage.getItem(legacyAddressLocationKey)) ||
+  (selectedSavedAddress?.customer_lat != null && selectedSavedAddress?.customer_lng != null
+    ? JSON.stringify({customer_lat:selectedSavedAddress.customer_lat,customer_lng:selectedSavedAddress.customer_lng})
+    : null);
 let savedLocation = null;
 
 if (savedLocationText) {
