@@ -666,6 +666,18 @@ export default function App() {
           }));
         }
         try {
+          const localBackupText = await AsyncStorage.getItem(KEY);
+          const localBackup = localBackupText ? JSON.parse(localBackupText) : {};
+          const claimableOrders = Array.isArray(localBackup.orders)
+            ? localBackup.orders.filter(order => order.id && (order.customerOrderToken || order.customer_order_token))
+                .map(order => ({id:String(order.id),customer_order_token:order.customerOrderToken || order.customer_order_token}))
+            : [];
+          if (claimableOrders.length) {
+            await apiRequest('/api/device/claim-orders', {
+              method:'POST', headers:{'x-device-id':androidDeviceId},
+              body:JSON.stringify({orders:claimableOrders}),
+            });
+          }
           const restored = await apiRequest('/api/device/orders', {headers: {'x-device-id': androidDeviceId}});
           if (active && restored.success && Array.isArray(restored.orders)) {
             setData(previous => {
