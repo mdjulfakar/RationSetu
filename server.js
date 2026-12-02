@@ -1565,6 +1565,15 @@ app.post("/api/admin/shops", requireAdmin, async (req, res) => {
 
 app.delete("/api/admin/shops/:id", requireAdmin, async (req, res) => {
   try {
+    const [{ count: orderCount, error: orderError }, { count: paymentCount, error: paymentError }] = await Promise.all([
+      supabase.from("orders").select("id", { count: "exact", head: true }).eq("shop_id", req.params.id),
+      supabase.from("rationsetu_shop_payments").select("id", { count: "exact", head: true }).eq("shop_id", req.params.id)
+    ]);
+    if (orderError) return res.status(500).json({ success: false, message: orderError.message });
+    if (paymentError) return res.status(500).json({ success: false, message: paymentError.message });
+    if ((orderCount || 0) > 0 || (paymentCount || 0) > 0) {
+      return res.status(409).json({ success: false, message: "इस दुकान से ऑर्डर या भुगतान जुड़ा है; हिसाब सुरक्षित रखने के लिए इसे हटाया नहीं जा सकता।" });
+    }
     const { data, error } = await supabase
       .from("rationsetu_shops")
       .delete()
