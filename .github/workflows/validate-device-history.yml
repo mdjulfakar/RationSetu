@@ -1,0 +1,22 @@
+name: Validate device-bound customer history
+
+on:
+  push:
+    branches:
+      - fix/remaining-five-dec-2026
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install
+      - name: Check backend JavaScript syntax
+        run: node --check server.js
+      - name: Bundle Android app JavaScript
+        run: npx expo export --platform android
