@@ -885,29 +885,12 @@ function changeQuantity(id, difference) {
       ? {id: 'home', address: profileAddress.trim(), pinCode: profilePinCode}
       : null);
     if (duplicateAddress) {
-      setSelectedAddressId(duplicateAddress.id);
-      const addressList = savedAddresses.some(item => String(item.id) === String(duplicateAddress.id))
-        ? savedAddresses
-        : [...savedAddresses, {
-            id: 'home',
-            label: language === 'en' ? 'Home' : 'घर',
-            address: profileAddress.trim(),
-            pinCode: profilePinCode.trim(),
-          }];
-      const existingProfile = {
-        name: profileName.trim(),
-        phone: profilePhone.replace(/\D/g, ''),
-        address: profileAddress.trim(),
-        pinCode: profilePinCode.trim(),
-        addresses: addressList,
-        selectedAddressId: duplicateAddress.id,
-      };
-      setSavedAddresses(addressList);
-      setSelectedAddressId(duplicateAddress.id);
-      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(existingProfile));
-      setDeliveryAddress('');
-      setUseAlternateAddress(false);
-      Alert.alert(t('success'), language === 'en' ? 'This address is already saved. It has been selected.' : 'यह पता पहले से सेव है। उसी पते को चुन लिया गया है।');
+      Alert.alert(
+        language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
+        language === 'en'
+          ? 'This address has already been saved. Add a different address instead.'
+          : 'यह पता पहले से सेव है। कृपया कोई दूसरा पता दर्ज करें।',
+      );
       return;
     }
     const nextAddresses = [...savedAddresses, nextAddress];
