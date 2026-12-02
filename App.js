@@ -24,7 +24,7 @@ const LANGUAGE_KEY = 'rationsetu_language';
 const PROFILE_KEY = 'rationsetu_customer_profile_v1';
 const CART_KEY = 'rationsetu_cart_v1';
 const PRESENCE_CLIENT_KEY = 'rationsetu_presence_client_id';
-const HEARTBEAT_INTERVAL = 30000;
+const HEARTBEAT_INTERVAL = 15000;
 
 const SUPPORT_PHONE = '+917006571501';
 const SUPPORT_EMAIL = 'rationsetuofficial@gmail.com';
