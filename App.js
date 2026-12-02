@@ -1292,45 +1292,11 @@ function changeQuantity(id, difference) {
 
       try {
 
-const cleanPhone = customerPhone.replace(/\D/g, '');
-const cleanAddress = customerAddress.trim().toLowerCase().replace(/\s+/g, ' ');
-const addressLocationKey =
-  `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}:${customerPin}`;
-const legacyAddressLocationKey =
-  `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
-
-const savedLocationText =
-  (await AsyncStorage.getItem(addressLocationKey)) ||
-  (await AsyncStorage.getItem(legacyAddressLocationKey));
-let savedLocation = null;
-
-if (savedLocationText) {
-  try {
-    savedLocation = JSON.parse(savedLocationText);
-  } catch (error) {
-    savedLocation = null;
-  }
-}
-
-let customerLocation;
-if (
-  savedLocation &&
-  Number.isFinite(Number(savedLocation.customer_lat)) &&
-  Number.isFinite(Number(savedLocation.customer_lng)) &&
-  savedLocation.customer_lat !== null &&
-  savedLocation.customer_lng !== null
-) {
-  customerLocation = {
-    customer_lat: Number(savedLocation.customer_lat),
-    customer_lng: Number(savedLocation.customer_lng),
-  };
-} else {
-  customerLocation = await getCustomerLocation();
-  await AsyncStorage.setItem(
-    addressLocationKey,
-    JSON.stringify(customerLocation),
-  );
-}
+const customerLocation = await ensureAddressLocationSaved(
+  customerPhone,
+  customerAddress,
+  customerPin,
+);
 
 
         const result = await apiRequest('/api/orders', {
@@ -1521,6 +1487,27 @@ if (
       };
     }, [screen]);
 
+    useEffect(() => {
+      if (screen !== 'admin' || !adminToken) return undefined;
+      let active = true;
+      let refreshing = false;
+      const refreshAdminOrders = async () => {
+        if (!active || refreshing) return;
+        refreshing = true;
+        try {
+          await loadAdminOrders(adminToken, true);
+        } finally {
+          refreshing = false;
+        }
+      };
+      refreshAdminOrders();
+      const interval = setInterval(refreshAdminOrders, 15000);
+      return () => {
+        active = false;
+        clearInterval(interval);
+      };
+    }, [screen, adminToken]);
+
     async function refreshCustomerOrder(order) {
       if (!order.customerOrderToken) {
         Alert.alert(
@@ -1667,7 +1654,7 @@ if (
       }
     }
 
-    async function loadAdminOrders(token = adminToken) {
+    async function loadAdminOrders(token = adminToken, silent = false) {
       if (!token) return;
 
       try {
@@ -1711,7 +1698,7 @@ if (
           });
         }
       } catch (error) {
-        Alert.alert(t('ordersNotLoaded'), error.message);
+        if (!silent) Alert.alert(t('ordersNotLoaded'), error.message);
       }
     }
 
@@ -2877,6 +2864,7 @@ return (
       <Text>{language==='en'?'Shop sales':'कुल दुकान बिक्री'}: {money(businessData.totals.shopGross)}</Text>
       <Text>{language==='en'?'Shopkeepers 97%':'दुकानदार 97%'}: {money(businessData.totals.shopkeeper)}</Text>
       <Text>{language==='en'?'BILJEO commission 3%':'BILJEO कमीशन 3%'}: {money(businessData.totals.platform)}</Text>
+       <Text>{language==='en'?'Shop app expense (₹5 per delivered order)':'दुकान ऐप खर्च (हर Delivered ऑर्डर पर ₹5)'}: {money(businessData.totals.appExpense)}</Text>
       <Text>{language==='en'?'Received from shops':'दुकानों से प्राप्त'}: {money(businessData.totals.platformPaid)}</Text>
       <Text style={styles.statusText}>{language==='en'?'Outstanding':'दुकानों से बाकी'}: {money(businessData.totals.platformOutstanding)}</Text>
       <Text>{language==='en'?'Delivery charges':'कुल डिलीवरी चार्ज'}: {money(businessData.totals.deliveryGross)}</Text>
@@ -2891,6 +2879,7 @@ return (
         <Text>{language==='en'?'Sales':'कुल बिक्री'}: {money(totals.shopGross)}</Text>
         <Text>{language==='en'?'Shopkeeper 97%':'दुकानदार 97%'}: {money(totals.shopkeeper)}</Text>
         <Text>BILJEO 3%: {money(totals.platform)}</Text>
+         <Text>{language==='en'?'App expense ₹5/order':'ऐप खर्च ₹5/ऑर्डर'}: {money(totals.appExpense)}</Text>
         <Text>{language==='en'?'Paid':'जमा'}: {money(totals.platformPaid)}</Text>
         <Text style={styles.statusText}>{language==='en'?'Outstanding':'बाकी'}: {money(totals.platformOutstanding)}</Text>
         <Text>{language==='en'?'Delivery charges':'डिलीवरी चार्ज'}: {money(totals.deliveryGross)}</Text>
@@ -2903,7 +2892,7 @@ return (
     })}
     <Text style={styles.title}>{language==='en'?'Recent account entries':'हाल के हिसाब की एंट्री'}</Text>
     {businessData.entries.slice(0,30).map(entry=><View style={styles.card} key={entry.id}>
-      <Text style={styles.item}>{entry.entry_type==='delivery'?(language==='en'?'Delivery':'डिलीवरी'):(language==='en'?'Shop sale':'दुकान बिक्री')} · {money(entry.gross_amount)}</Text>
+      <Text style={styles.item}>{entry.entry_type==='delivery'?(language==='en'?'Delivery':'डिलीवरी'):entry.entry_type==='app_expense'?(language==='en'?'App expense':'ऐप खर्च'):(language==='en'?'Shop sale':'दुकान बिक्री')} · {money(entry.gross_amount)}</Text>
       <Text>{language==='en'?'Date':'तारीख'}: {entry.entry_date?new Date(entry.entry_date).toLocaleString():'-'}</Text>
       {entry.entry_type==='delivery'?<Text>{language==='en'?'Delivery person':'डिलीवरी बॉय'}: {money(entry.delivery_person_amount)} | BILJEO: {money(entry.delivery_platform_amount)}</Text>:<Text>{language==='en'?'Shopkeeper':'दुकानदार'}: {money(entry.shopkeeper_amount)} | BILJEO: {money(entry.platform_amount)}</Text>}
     </View>)}
