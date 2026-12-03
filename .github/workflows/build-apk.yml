@@ -44,11 +44,10 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_STORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_STORE_PASSWORD ANDROID_KEY_PASSWORD; do
             if [ -z "${!name:-}" ]; then
               echo "::error::Missing GitHub Actions secret: $name"
               exit 1
@@ -61,7 +60,7 @@ jobs:
           # Accept ordinary Base64, wrapped Base64, URL-safe Base64, or a data-URI value.
           if raw.startswith("data:") and "," in raw:
               raw = raw.split(",", 1)[1]
-          compact = re.sub(r"\\s+", "", raw).replace("-", "+").replace("_", "/")
+          compact = re.sub(r"\s+", "", raw).replace("-", "+").replace("_", "/")
           compact += "=" * ((4 - len(compact) % 4) % 4)
           try:
               decoded = base64.b64decode(compact, validate=True)
@@ -98,13 +97,20 @@ jobs:
           s = s.replace(old, "signingConfig signingConfigs.release", 1)
           p.write_text(s)
           PY
-          keytool -list -keystore android/app/upload-key.jks -storepass "$ANDROID_STORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          echo "Existing production keystore loaded and configured."
+          ALIASES="$(keytool -list -keystore android/app/upload-key.jks -storepass "$ANDROID_STORE_PASSWORD" -v | awk -F': ' '/Alias name:/{print $2}')"
+          ALIAS_COUNT="$(printf '%s\n' "$ALIASES" | sed '/^$/d' | wc -l)"
+          if [ "$ALIAS_COUNT" -ne 1 ]; then
+            echo "::error::Expected exactly one key alias in the supplied keystore; found $ALIAS_COUNT."
+            exit 1
+          fi
+          KEY_ALIAS="$(printf '%s\n' "$ALIASES" | head -n 1)"
+          echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          keytool -list -keystore android/app/upload-key.jks -storepass "$ANDROID_STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "Existing production keystore loaded; its embedded alias was detected."
 
       - name: Build Release APK
         env:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
