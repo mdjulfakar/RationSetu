@@ -575,6 +575,48 @@ app.post('/api/device/addresses', async (req, res) => {
   } catch (error) { return res.status(500).json({success:false,message:error.message}); }
 });
 
+app.put('/api/device/addresses/:id', async (req, res) => {
+  try {
+    const deviceKey = readCustomerDeviceKey(req, res);
+    if (!deviceKey) return;
+    const address = String(req.body.address || '').trim();
+    const pinCode = String(req.body.pin_code || '').trim();
+    const label = String(req.body.label || 'सेव पता').trim().slice(0,60);
+    if (!address || !/^\d{6}$/.test(pinCode)) {
+      return res.status(400).json({success:false,message:'पूरा पता और 6 अंकों का PIN जरूरी है।'});
+    }
+    const normalized = address.toLowerCase().replace(/\s+/g,' ');
+    const addressKey = crypto.createHash('sha256').update(normalized + '|' + pinCode).digest('hex');
+    const {data:current,error:readError} = await supabase.from('customer_device_addresses')
+      .select('*').eq('id',req.params.id).eq('device_key',deviceKey).maybeSingle();
+    if (readError) return res.status(500).json({success:false,message:readError.message});
+    if (!current) return res.status(404).json({success:false,message:'सेव पता नहीं मिला।'});
+    const {data:duplicate,error:duplicateError} = await supabase.from('customer_device_addresses')
+      .select('id').eq('device_key',deviceKey).eq('address_key',addressKey).neq('id',req.params.id).maybeSingle();
+    if (duplicateError) return res.status(500).json({success:false,message:duplicateError.message});
+    if (duplicate) return res.status(409).json({success:false,message:'यह पता पहले से सेव है।'});
+    const latitude = Number(req.body.customer_lat), longitude = Number(req.body.customer_lng);
+    const hasLocation = Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
+      Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
+    const addressChanged = current.address_key !== addressKey;
+    const updates = {address_key:addressKey,address,pin_code:pinCode,label};
+    if (hasLocation) {
+      updates.customer_lat = latitude;
+      updates.customer_lng = longitude;
+    } else if (addressChanged) {
+      updates.customer_lat = null;
+      updates.customer_lng = null;
+    }
+    const {data,error} = await supabase.from('customer_device_addresses')
+      .update(updates).eq('id',req.params.id).eq('device_key',deviceKey).select('*').single();
+    if (error) {
+      if (error.code === '23505') return res.status(409).json({success:false,message:'यह पता पहले से सेव है।'});
+      return res.status(500).json({success:false,message:error.message});
+    }
+    return res.json({success:true,address:data});
+  } catch (error) { return res.status(500).json({success:false,message:error.message}); }
+});
+
  // ================= CUSTOMER: VIEW ONE SAVED ORDER STATUS =================
 
 app.get(
