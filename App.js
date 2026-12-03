@@ -17,7 +17,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as Application from 'expo-application';
-import {ExpoSpeechRecognitionModule} from 'expo-speech-recognition';
 
 const API_BASE_URL = 'https://rationsetu-service.onrender.com';
 const KEY = 'rationsetu_v1';
@@ -457,79 +456,7 @@ export default function App() {
   const [newOfferImage, setNewOfferImage] = useState(null);
   const [editingOfferId, setEditingOfferId] = useState('');
   const [search, setSearch] = useState('');
-  const [isVoiceSearching, setIsVoiceSearching] = useState(false);
-
-  useEffect(() => {
-    const resultListener = ExpoSpeechRecognitionModule.addListener('result', event => {
-      const transcript = event?.results?.[0]?.transcript;
-      if (transcript) setSearch(String(transcript).trim());
-      if (event?.isFinal) setIsVoiceSearching(false);
-    });
-    const endListener = ExpoSpeechRecognitionModule.addListener('end', () => setIsVoiceSearching(false));
-    const errorListener = ExpoSpeechRecognitionModule.addListener('error', event => {
-      setIsVoiceSearching(false);
-      Alert.alert(
-        language === 'en' ? 'Voice search unavailable' : 'वॉइस सर्च उपलब्ध नहीं',
-        event?.message || (language === 'en' ? 'Please try typing the product name.' : 'कृपया सामान का नाम टाइप करके खोजें।'),
-      );
-    });
-    return () => {
-      resultListener.remove();
-      endListener.remove();
-      errorListener.remove();
-    };
-  }, [language]);
-
-  async function startVoiceSearch() {
-    try {
-      // Ask for microphone access first so Android registers the permission
-      // even when the phone has no speech-recognition service configured.
-      const permission = await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert(
-          language === 'en' ? 'Microphone permission required' : 'माइक्रोफोन की अनुमति जरूरी है',
-          language === 'en'
-            ? 'Allow microphone access for BILJEO in Android app settings, then try again.'
-            : 'Android की ऐप सेटिंग्स में BILJEO का माइक्रोफोन चालू करें, फिर दोबारा कोशिश करें।',
-          [
-            {text: language === 'en' ? 'Cancel' : 'रद्द करें', style: 'cancel'},
-            {text: language === 'en' ? 'Open Settings' : 'सेटिंग्स खोलें', onPress: () => Linking.openSettings()},
-          ],
-        );
-        return;
-      }
-
-      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
-        let services = [];
-        try {
-          services = ExpoSpeechRecognitionModule.getSpeechRecognitionServices?.() || [];
-        } catch (_) {}
-        Alert.alert(
-          language === 'en' ? 'Voice search is not set up' : 'वॉइस सर्च सेटअप नहीं है',
-          services.length
-            ? (language === 'en'
-                ? 'No active speech recognition service was found. Enable Google Speech Recognition & Synthesis in Android settings.'
-                : 'फोन में सक्रिय आवाज़ पहचान सेवा नहीं मिली। Android सेटिंग्स में Google Speech Recognition & Synthesis चालू करें।')
-            : (language === 'en'
-                ? 'Install or enable Google Speech Recognition & Synthesis, then try again.'
-                : 'Google Speech Recognition & Synthesis इंस्टॉल या चालू करें, फिर दोबारा कोशिश करें।'),
-        );
-        return;
-      }
-
-      setIsVoiceSearching(true);
-      ExpoSpeechRecognitionModule.start({
-        lang: language === 'en' ? 'en-IN' : 'hi-IN',
-        interimResults: true,
-        maxAlternatives: 3,
-        continuous: false,
-        androidIntentOptions: {EXTRA_LANGUAGE_MODEL: 'web_search'},
-      });
-    } catch (error) {
-      setIsVoiceSearching(false);
-      Alert.alert(language === 'en' ? 'Voice search error' : 'वॉइस सर्च में समस्या', error?.message || String(error));
-    }
-  }
+  const [editingAddressId, setEditingAddressId] = useState('');
 
   const [cancellationOrder, setCancellationOrder] = useState(null);
   const [cancellationReason, setCancellationReason] = useState('');
@@ -923,82 +850,89 @@ function changeQuantity(id, difference) {
 
   async function saveAdditionalAddress() {
     const cleanAddress = deliveryAddress.trim();
+    const cleanPin = deliveryPinCode.replace(/\D/g, '').slice(0, 6);
     if (!cleanAddress) {
       Alert.alert(t('addressIncomplete'), t('fillAddress'));
       return;
     }
-    const nextAddress = {
-      id: 'addr-' + Date.now(),
-      label: language === 'en' ? 'Other address' : 'दूसरा पता',
-      address: cleanAddress,
-      pinCode: deliveryPinCode.replace(/\D/g, '').slice(0, 6),
-    };
-    if (!/^[0-9]{6}$/.test(nextAddress.pinCode)) {
+    if (!/^[0-9]{6}$/.test(cleanPin)) {
       Alert.alert(t('pinRequired'), language === 'en' ? 'Enter a 6-digit PIN for this address.' : 'इस पते का 6 अंकों का PIN भरें।');
       return;
     }
     const normalizedAddress = cleanAddress.toLowerCase().replace(/\s+/g, ' ');
-    const homeAddressMatches =
-      profileAddress.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
-      String(profilePinCode || '') === nextAddress.pinCode;
-    const duplicateAddress = savedAddresses.find(item =>
+    const duplicate = savedAddresses.find(item =>
+      String(item.id) !== String(editingAddressId) &&
       item.address.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
-      String(item.pinCode || '') === nextAddress.pinCode
-    ) || (homeAddressMatches
-      ? {id: 'home', address: profileAddress.trim(), pinCode: profilePinCode}
-      : null);
-    if (duplicateAddress) {
-      Alert.alert(
-        language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
-        language === 'en'
-          ? 'This address has already been saved. Add a different address instead.'
-          : 'यह पता पहले से सेव है (Already Saved)।',
-      );
+      String(item.pinCode || '') === cleanPin
+    );
+    if (duplicate) {
+      Alert.alert(language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
+        language === 'en' ? 'This address has already been saved.' : 'यह पता पहले से सेव है।');
       return;
     }
-    let serverResult;
-    try { serverResult = await saveDeviceAddress(nextAddress.address,nextAddress.pinCode,nextAddress.label); }
-    catch(error) { Alert.alert(t('updateFailed'),error.message); return; }
-    const serverAddress = serverResult.address;
-    if (serverResult.alreadySaved) {
-      const existingAddress = {...nextAddress,id:String(serverAddress.id)};
-      const mergedAddresses = savedAddresses.some(item => String(item.id) === String(serverAddress.id))
-        ? savedAddresses
-        : [...savedAddresses, existingAddress];
-      setSavedAddresses(mergedAddresses);
-      setSelectedAddressId(String(serverAddress.id));
-      const profile = {
-        name: profileName.trim(),
-        phone: profilePhone.replace(/\D/g, ''),
-        address: profileAddress.trim(),
-        pinCode: profilePinCode.trim(),
-        addresses: mergedAddresses,
-        selectedAddressId: String(serverAddress.id),
-      };
-      try { await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (error) { console.log('Address cache update error:', error.message); }
-      Alert.alert(language === 'en' ? 'Address already saved' : 'पता पहले से सेव है', language === 'en' ? 'This address has already been saved.' : 'यह पता पहले से सेव है (Already Saved)।');
-      return;
-    }
-    const savedAddress = {...nextAddress,id:String(serverAddress.id)};
-    const nextAddresses = [...savedAddresses,savedAddress];
-    setSavedAddresses(nextAddresses);
-    setSelectedAddressId(savedAddress.id);
-    const profile = {
-      name: profileName.trim(),
-      phone: profilePhone.replace(/\D/g, ''),
-      address: profileAddress.trim(),
-      pinCode: profilePinCode.trim(),
-      addresses: nextAddresses,
-      selectedAddressId: savedAddress.id,
-    };
     try {
+      let serverAddress;
+      if (editingAddressId) {
+        const result = await apiRequest('/api/device/addresses/' + encodeURIComponent(editingAddressId), {
+          method: 'PUT', headers: {'x-device-id': deviceId},
+          body: JSON.stringify({address: cleanAddress, pin_code: cleanPin,
+            label: language === 'en' ? 'Other address' : 'दूसरा पता'}),
+        });
+        if (!result.success || !result.address) throw new Error(result.message || 'पता अपडेट नहीं हो पाया।');
+        serverAddress = result.address;
+      } else {
+        const result = await saveDeviceAddress(cleanAddress, cleanPin,
+          language === 'en' ? 'Other address' : 'दूसरा पता');
+        if (result.alreadySaved) {
+          Alert.alert(language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
+            language === 'en' ? 'This address has already been saved.' : 'यह पता पहले से सेव है।');
+          return;
+        }
+        serverAddress = result.address;
+      }
+      const savedAddress = {
+        id: String(serverAddress.id),
+        label: serverAddress.label || (language === 'en' ? 'Other address' : 'दूसरा पता'),
+        address: serverAddress.address,
+        pinCode: String(serverAddress.pin_code || cleanPin),
+        customer_lat: serverAddress.customer_lat ?? null,
+        customer_lng: serverAddress.customer_lng ?? null,
+      };
+      const nextAddresses = editingAddressId
+        ? savedAddresses.map(item => String(item.id) === String(editingAddressId) ? savedAddress : item)
+        : [...savedAddresses, savedAddress];
+      const wasEditing = Boolean(editingAddressId);
+      const profile = {
+        name: profileName.trim(), phone: profilePhone.replace(/\D/g, ''),
+        address: profileAddress.trim(), pinCode: profilePinCode.trim(),
+        addresses: nextAddresses, selectedAddressId: savedAddress.id,
+      };
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      setSavedAddresses(nextAddresses);
+      setSelectedAddressId(savedAddress.id);
+      setEditingAddressId('');
       setDeliveryAddress('');
-      setUseAlternateAddress(false);
-      Alert.alert(t('success'), language === 'en' ? 'Address saved successfully.' : 'आपका पता सफलतापूर्वक सेव हो गया है।');
+      setDeliveryPinCode('');
+      setScreen('addresses');
+      Alert.alert(t('success'), wasEditing
+        ? (language === 'en' ? 'Address updated successfully.' : 'पता सफलतापूर्वक अपडेट हो गया।')
+        : (language === 'en' ? 'Address saved successfully.' : 'आपका पता सफलतापूर्वक सेव हो गया है।'));
     } catch (error) {
-      Alert.alert(t('updateFailed'), error.message);
+      const duplicateError = /duplicate|already exists|unique constraint|23505/i.test(error.message || '');
+      Alert.alert(duplicateError
+        ? (language === 'en' ? 'Address already saved' : 'पता पहले से सेव है')
+        : t('updateFailed'),
+        duplicateError
+          ? (language === 'en' ? 'This address has already been saved.' : 'यह पता पहले से सेव है।')
+          : error.message);
     }
+  }
+
+  function openAddressEditor(item) {
+    setEditingAddressId(String(item.id));
+    setDeliveryAddress(item.address || '');
+    setDeliveryPinCode(String(item.pinCode || ''));
+    setScreen('addAddress');
   }
 
   async function selectSavedAddress(addressId) {
@@ -2274,10 +2208,7 @@ return (
           <Text style={styles.errorText}>{apiError}</Text>
         ) : null}
 
-        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
-          <View style={{flex: 1}}>{field(search, setSearch, t('search'))}</View>
-          {button(isVoiceSearching ? (language === 'en' ? 'Listening…' : 'सुन रहा है…') : (language === 'en' ? '🎙 Voice' : '🎙 बोलकर खोजें'), startVoiceSearch, false, isVoiceSearching)}
-        </View>
+        {field(search, setSearch, t('search'))}
 
         <Text style={styles.serviceAreaText}>
           {language === 'en'
@@ -2698,6 +2629,7 @@ return (
               <Text style={styles.muted}>PIN: {item.pinCode || profilePinCode || '-'}</Text>
               {selectedAddressId === item.id ? <Text style={styles.statusText}>✓ {language === 'en' ? 'Selected' : 'चुना गया'}</Text> : null}
             </TouchableOpacity>
+            {button(language === 'en' ? 'Edit Address' : 'पता एडिट करें', () => openAddressEditor(item))}
             {button(language === 'en' ? 'Save GPS for this address' : 'इस पते की GPS लोकेशन सेव करें', async () => {
               try {
                 const cleanPhone = profilePhone.replace(/\D/g, '');
@@ -2714,7 +2646,13 @@ return (
                   return;
                 }
                 const location = await getCustomerLocation();
+                const savedLocation = await apiRequest('/api/device/addresses/' + encodeURIComponent(item.id), {
+                  method: 'PUT', headers: {'x-device-id': deviceId},
+                  body: JSON.stringify({address: item.address, pin_code: cleanPin, label: item.label, ...location}),
+                });
+                if (!savedLocation.success) throw new Error(savedLocation.message || 'GPS सेव नहीं हुई।');
                 await AsyncStorage.setItem(locationKey, JSON.stringify(location));
+                setSavedAddresses(previous => previous.map(entry => String(entry.id) === String(item.id) ? {...entry, ...location} : entry));
                 Alert.alert(language === 'en' ? 'Location Saved' : 'लोकेशन सेव हो गई', item.label || item.address);
               } catch (error) {
                 Alert.alert(language === 'en' ? 'Location Error' : 'लोकेशन की समस्या', error.message);
@@ -2726,7 +2664,7 @@ return (
         )}
         {screen === 'addAddress' && (
           <>
-        <Text style={styles.editLabel}>{language === 'en' ? 'Add another address' : 'एक और पता जोड़ें'}</Text>
+        <Text style={styles.editLabel}>{editingAddressId ? (language === 'en' ? 'Edit saved address' : 'सेव पता एडिट करें') : (language === 'en' ? 'Add another address' : 'एक और पता जोड़ें')}</Text>
         <TextInput
           value={deliveryAddress}
           onChangeText={setDeliveryAddress}
@@ -2742,7 +2680,8 @@ return (
           maxLength={6}
           style={styles.input}
         />
-        {button(language === 'en' ? 'Save this address' : 'यह पता सेव करें', saveAdditionalAddress)}
+        {button(editingAddressId ? (language === 'en' ? 'Update Address' : 'पता अपडेट करें') : (language === 'en' ? 'Save this address' : 'यह पता सेव करें'), saveAdditionalAddress)}
+        {editingAddressId ? button(language === 'en' ? 'Cancel' : 'रद्द करें', () => { setEditingAddressId(''); setDeliveryAddress(''); setDeliveryPinCode(''); setScreen('addresses'); }) : null}
 
           </>
         )}
