@@ -1,4 +1,5 @@
 name: Build BILJEO Release APK
+# Trigger a clean versioned release build using the V2-matching certificate.
 
 on:
   workflow_dispatch:
