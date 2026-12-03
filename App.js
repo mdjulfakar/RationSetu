@@ -2600,6 +2600,11 @@ return (
             })}
           </View>
         ))}
+        {button(
+          language === 'en' ? '+ Add another address' : '+ दूसरा पता जोड़ें',
+          () => setScreen('addAddress'),
+          true,
+        )}
           </>
         )}
         {screen === 'addAddress' && (
