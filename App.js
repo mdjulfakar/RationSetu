@@ -12,6 +12,7 @@ import {
   Image,
   Linking,
   AppState,
+  BackHandler,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
@@ -429,6 +430,41 @@ export default function App() {
     const splashTimer = setTimeout(() => setShowSplash(false), 1800);
     return () => clearTimeout(splashTimer);
   }, []);
+
+  useEffect(() => {
+    const onBackPress = () => {
+      const parentScreen = {
+        settings: 'profile',
+        customerDetails: 'settings',
+        addresses: 'settings',
+        addAddress: 'addresses',
+        paymentInfo: 'settings',
+        customerCare: 'settings',
+        contactSupport: 'settings',
+        complaints: 'settings',
+        faq: 'settings',
+        languageSettings: 'settings',
+        notificationsSettings: 'settings',
+        privacy: 'settings',
+        terms: 'settings',
+        refundPolicy: 'settings',
+        about: 'settings',
+        myorders: ordersReturnScreen || 'home',
+      };
+      const parent = parentScreen[screen];
+      if (parent) {
+        setScreen(parent);
+        return true;
+      }
+      if (screen !== 'home' && screen !== 'login') {
+        setScreen('home');
+        return true;
+      }
+      return false;
+    };
+    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => subscription.remove();
+  }, [screen, ordersReturnScreen]);
   const t = key =>
     translations[language]?.[key] || translations.hi[key] || key;
 
