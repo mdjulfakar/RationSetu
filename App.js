@@ -2413,15 +2413,6 @@ return (
             <Text style={styles.item}>›</Text>
           </TouchableOpacity>
         ))}
-        <TouchableOpacity
-          style={[styles.row, {justifyContent: 'space-between'}]}
-          onPress={logoutCustomer}
-          accessibilityRole="button">
-          <Text style={{color: '#b42318', fontWeight: 'bold'}}>
-            {language === 'en' ? 'Logout' : 'लॉगआउट'}
-          </Text>
-          <Text style={{color: '#b42318', fontWeight: 'bold'}}>›</Text>
-        </TouchableOpacity>
       </ScrollView>
     )}
 
