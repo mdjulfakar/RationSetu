@@ -17,7 +17,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Verify final feature branch
+      - name: Verify feature branch
         run: |
           echo "Building ref: $GITHUB_REF"
           echo "Commit: $GITHUB_SHA"
@@ -46,118 +46,39 @@ jobs:
           const app = JSON.parse(fs.readFileSync('app.json', 'utf8')).expo;
           if (app.name !== 'BILJEO') throw new Error('Unexpected app name');
           if (app.android?.package !== 'in.rationsetu.app') throw new Error('Android package ID changed');
-          if (!Number.isInteger(app.android?.versionCode) || app.android.versionCode < 1) throw new Error('Invalid Android versionCode');
-          if (!app.version) throw new Error('Missing app version');
+          if (app.android?.versionCode !== 6) throw new Error('Expected versionCode 6');
+          if (app.version !== '3.0.3') throw new Error('Expected version 3.0.3');
           console.log('Validated:', app.name, app.android.package, app.version, 'versionCode', app.android.versionCode);
           NODE
 
-      - name: Configure existing production signing key
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_STORE_PASSWORD ANDROID_KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then
-              echo "::error::Missing GitHub Actions secret: $name"
-              exit 1
-            fi
-          done
-          python3 - <<'PY'
-          import base64, os, re
-          from pathlib import Path
-          raw = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
-          if raw.startswith("data:") and "," in raw:
-              raw = raw.split(",", 1)[1]
-          compact = re.sub(r"\s+", "", raw).replace("-", "+").replace("_", "/")
-          compact += "=" * ((4 - len(compact) % 4) % 4)
-          try:
-              decoded = base64.b64decode(compact, validate=True)
-          except Exception:
-              raise SystemExit("ANDROID_KEYSTORE_BASE64 is not valid Base64. Recreate this secret from the original production .jks file; do not generate a new keystore.")
-          if not decoded:
-              raise SystemExit("ANDROID_KEYSTORE_BASE64 decoded to an empty file.")
-          Path("android/app/upload-key.jks").write_bytes(decoded)
-          PY
-          test -s android/app/upload-key.jks
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/app/build.gradle")
-          s = p.read_text()
-          if "signingConfigs.release" in s:
-              raise SystemExit("Release signing already configured; refusing duplicate modification.")
-          marker = "    buildTypes {"
-          if marker not in s:
-              raise SystemExit("Could not find Android buildTypes block; refusing to build unsigned.")
-          signing = """    signingConfigs {
-              release {
-                  storeFile file("upload-key.jks")
-                  storePassword System.getenv("ANDROID_STORE_PASSWORD")
-                  keyAlias System.getenv("ANDROID_KEY_ALIAS")
-                  keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-              }
-          }
-
-          """
-          s = s.replace(marker, signing + marker, 1)
-          old = "signingConfig signingConfigs.debug"
-          if old not in s:
-              raise SystemExit("Could not find default debug signing assignment; refusing to build.")
-          s = s.replace(old, "signingConfig signingConfigs.release", 1)
-          p.write_text(s)
-          PY
-          export LC_ALL=C
-          if ! keytool -list -keystore android/app/upload-key.jks -storepass "$ANDROID_STORE_PASSWORD" -v > "$RUNNER_TEMP/keystore-list.txt" 2>&1; then
-            echo "::error::The uploaded keystore could not be opened with ANDROID_KEYSTORE_PASSWORD. Check that the Base64 secret came from the original production .jks and that the password matches it. Safe keytool diagnostic:"
-            cat "$RUNNER_TEMP/keystore-list.txt"
-            exit 1
-          fi
-          ALIASES="$(sed -n 's/^Alias name: //p' "$RUNNER_TEMP/keystore-list.txt")"
-          ALIAS_COUNT="$(printf '%s\n' "$ALIASES" | sed '/^$/d' | wc -l)"
-          if [ "$ALIAS_COUNT" -ne 1 ]; then
-            echo "::error::Expected exactly one private-key alias, but found $ALIAS_COUNT. Detected aliases:"
-            printf '%s\n' "$ALIASES"
-            echo "Full safe keytool listing:"
-            cat "$RUNNER_TEMP/keystore-list.txt"
-            exit 1
-          fi
-          KEY_ALIAS="$(printf '%s\n' "$ALIASES" | head -n 1)"
-          echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-          if ! keytool -list -keystore android/app/upload-key.jks -storepass "$ANDROID_STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::The detected alias could not be opened. Verify the original keystore and password."
-            exit 1
-          fi
-          echo "Existing production keystore opened successfully; alias detected."
-
-      - name: Build Release APK
-        env:
-          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      # Build #147 (Version 2) and Build #216 were both signed with this
+      # same Android Debug certificate. Keep this signer for in-place update
+      # compatibility; do not substitute a newly generated production key.
+      - name: Build Release APK with the Version 2 compatible signer
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Verify APK signature
+      - name: Verify APK signature and app identity
         run: |
+          set -euo pipefail
           APK="android/app/build/outputs/apk/release/app-release.apk"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
-          test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose "$APK"
-          "$APKSIGNER" verify --print-certs "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
           test -n "$AAPT"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/apk-certs.txt"
+          grep -qi 'fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' "$RUNNER_TEMP/apk-certs.txt"
           BADGING="$("$AAPT" dump badging "$APK")"
-          EXPECTED_PACKAGE="$(node -p "require('./app.json').expo.android.package")"
-          EXPECTED_VERSION_CODE="$(node -p "require('./app.json').expo.android.versionCode")"
-          printf '%s\n' "$BADGING" | grep -F "package: name='$EXPECTED_PACKAGE'" >/dev/null
-          printf '%s\n' "$BADGING" | grep -F "versionCode='$EXPECTED_VERSION_CODE'" >/dev/null
-          echo "APK package ID and versionCode match app.json."
+          printf '%s\n' "$BADGING" | grep -F "package: name='in.rationsetu.app'" >/dev/null
+          printf '%s\n' "$BADGING" | grep -F "versionCode='6'" >/dev/null
+          echo "APK signature matches Version 2; package and versionCode verified."
 
-      - name: Upload Release APK
+      - name: Upload Versioned Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: BILJEO-Release-APK
+          name: BILJEO-v3.0.3-APK
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
