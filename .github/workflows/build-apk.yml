@@ -9,6 +9,7 @@ on:
       - feature/dec-2026-nine-updates
       - feature/175-plus-192-accounting-final
       - fix/remaining-five-dec-2026
+      - fix/saved-address-edit-remove-mic
 
 jobs:
   build:
