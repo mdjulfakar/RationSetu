@@ -894,29 +894,12 @@ function changeQuantity(id, difference) {
       ? {id: 'home', address: profileAddress.trim(), pinCode: profilePinCode}
       : null);
     if (duplicateAddress) {
-      setSelectedAddressId(duplicateAddress.id);
-      const addressList = savedAddresses.some(item => String(item.id) === String(duplicateAddress.id))
-        ? savedAddresses
-        : [...savedAddresses, {
-            id: 'home',
-            label: language === 'en' ? 'Home' : 'घर',
-            address: profileAddress.trim(),
-            pinCode: profilePinCode.trim(),
-          }];
-      const existingProfile = {
-        name: profileName.trim(),
-        phone: profilePhone.replace(/\D/g, ''),
-        address: profileAddress.trim(),
-        pinCode: profilePinCode.trim(),
-        addresses: addressList,
-        selectedAddressId: duplicateAddress.id,
-      };
-      setSavedAddresses(addressList);
-      setSelectedAddressId(duplicateAddress.id);
-      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(existingProfile));
-      setDeliveryAddress('');
-      setUseAlternateAddress(false);
-      Alert.alert(t('success'), language === 'en' ? 'This address is already saved. It has been selected.' : 'यह पता पहले से सेव है। उसी पते को चुन लिया गया है।');
+      Alert.alert(
+        language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
+        language === 'en'
+          ? 'This exact address and PIN are already saved. Please add a different address.'
+          : 'यह पता और PIN पहले से सेव हैं। कृपया कोई अलग पता जोड़ें।',
+      );
       return;
     }
     const nextAddresses = [...savedAddresses, nextAddress];
@@ -986,15 +969,22 @@ function changeQuantity(id, difference) {
       item.address.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
       String(item.pinCode || '') === cleanPin
     );
-    const nextAddresses = duplicateAddress
-      ? savedAddresses
-      : [...savedAddresses, {
-          id: 'home-' + Date.now(),
-          label: language === 'en' ? 'Home' : 'घर',
-          address: cleanAddress,
-          pinCode: cleanPin,
-        }];
-    const nextSelectedAddressId = duplicateAddress?.id || nextAddresses[nextAddresses.length - 1]?.id || 'home';
+    if (duplicateAddress) {
+      Alert.alert(
+        language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
+        language === 'en'
+          ? 'This exact address and PIN are already saved. The saved address was not added again.'
+          : 'यह पता और PIN पहले से सेव हैं। इसे दोबारा सेव नहीं किया गया।',
+      );
+      return;
+    }
+    const nextAddresses = [...savedAddresses, {
+      id: 'home-' + Date.now(),
+      label: language === 'en' ? 'Home' : 'घर',
+      address: cleanAddress,
+      pinCode: cleanPin,
+    }];
+    const nextSelectedAddressId = nextAddresses[nextAddresses.length - 1].id;
     const profile = {
       name: profileName.trim(),
       phone: cleanPhone,
@@ -1012,16 +1002,12 @@ function changeQuantity(id, difference) {
       setPinCode(profile.pinCode);
       setSavedAddresses(nextAddresses);
       setSelectedAddressId(nextSelectedAddressId);
-      if (duplicateAddress) {
-        Alert.alert(
-          language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
-          language === 'en'
-            ? 'This address is already saved. The existing saved address will be reused.'
-            : 'आपका यह पता पहले से सेव है। आगे इसी सेव पते का इस्तेमाल होगा।',
-        );
-      } else {
-        Alert.alert(t('success'), t('profileSaved'));
-      }
+      Alert.alert(
+        t('success'),
+        language === 'en'
+          ? 'Your address has been saved successfully.'
+          : 'आपका पता सफलतापूर्वक सेव हो गया है।',
+      );
     } catch (error) {
       Alert.alert(t('updateFailed'), error.message);
     }
@@ -2417,10 +2403,6 @@ return (
         </Text>
         {[
           {label: language === 'en' ? 'Settings' : 'सेटिंग्स', target: 'settings'},
-          {label: language === 'en' ? 'My Address' : 'मेरा पता', target: 'addresses'},
-          {label: language === 'en' ? 'Add New Address' : 'नया पता जोड़ें', target: 'addAddress'},
-          {label: language === 'en' ? 'Support' : 'सहायता', target: 'support'},
-          {label: language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में', target: 'about'},
         ].map(item => (
           <TouchableOpacity
             key={item.target}
@@ -2443,21 +2425,25 @@ return (
       </ScrollView>
     )}
 
-    {['settings', 'addresses', 'addAddress', 'support', 'about'].includes(screen) && (
+    {['settings', 'customerAccount', 'addresses', 'addAddress', 'support', 'about', 'language'].includes(screen) && (
       <ScrollView style={styles.body}>
         <Text style={styles.title}>{
           screen === 'settings'
             ? (language === 'en' ? 'Settings' : 'सेटिंग्स')
-            : screen === 'addresses'
-              ? (language === 'en' ? 'My Address' : 'मेरा पता')
-              : screen === 'addAddress'
-                ? (language === 'en' ? 'Add New Address' : 'नया पता जोड़ें')
-                : screen === 'support'
-                  ? (language === 'en' ? 'Support' : 'सहायता')
-                  : (language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में')
+            : screen === 'customerAccount'
+              ? (language === 'en' ? 'Customer Account' : 'ग्राहक प्रोफाइल')
+              : screen === 'addresses'
+                ? (language === 'en' ? 'My Addresses' : 'मेरे पते')
+                : screen === 'addAddress'
+                  ? (language === 'en' ? 'Add New Address' : 'नया पता जोड़ें')
+                  : screen === 'support'
+                    ? (language === 'en' ? 'Support' : 'सहायता')
+                    : screen === 'language'
+                      ? (language === 'en' ? 'App Language' : 'ऐप की भाषा')
+                      : (language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में')
         }</Text>
 
-        {screen === 'settings' && (
+        {screen === 'customerAccount' && (
           <>
         <Text style={styles.title}>
           {language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}
@@ -2695,12 +2681,40 @@ return (
           </>
         )}
         {screen === 'settings' && (
+          <View>
+            <Text style={styles.editLabel}>{language === 'en' ? 'Customer Account' : 'ग्राहक खाता'}</Text>
+            {[
+              {label: language === 'en' ? 'My Profile' : 'मेरी प्रोफाइल', target: 'customerAccount'},
+              {label: language === 'en' ? 'My Addresses' : 'मेरे पते', target: 'addresses'},
+            ].map(item => (
+              <TouchableOpacity key={item.target} style={[styles.row, {justifyContent: 'space-between'}]} onPress={() => setScreen(item.target)} accessibilityRole="button">
+                <Text style={styles.item}>{item.label}</Text><Text style={styles.item}>›</Text>
+              </TouchableOpacity>
+            ))}
+            <View style={styles.dividerLine} />
+            <Text style={styles.editLabel}>{language === 'en' ? 'Customer Support' : 'ग्राहक सहायता'}</Text>
+            <TouchableOpacity style={[styles.row, {justifyContent: 'space-between'}]} onPress={() => setScreen('support')} accessibilityRole="button">
+              <Text style={styles.item}>{language === 'en' ? 'Help & Support' : 'सहायता एवं संपर्क'}</Text><Text style={styles.item}>›</Text>
+            </TouchableOpacity>
+            <View style={styles.dividerLine} />
+            <Text style={styles.editLabel}>{language === 'en' ? 'App Settings' : 'ऐप सेटिंग्स'}</Text>
+            <TouchableOpacity style={[styles.row, {justifyContent: 'space-between'}]} onPress={() => setScreen('language')} accessibilityRole="button">
+              <Text style={styles.item}>{language === 'en' ? 'Language' : 'भाषा'}</Text><Text style={styles.item}>›</Text>
+            </TouchableOpacity>
+            <View style={styles.dividerLine} />
+            <Text style={styles.editLabel}>{language === 'en' ? 'Legal & Information' : 'कानूनी जानकारी एवं विवरण'}</Text>
+            <TouchableOpacity style={[styles.row, {justifyContent: 'space-between'}]} onPress={() => setScreen('about')} accessibilityRole="button">
+              <Text style={styles.item}>{language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में'}</Text><Text style={styles.item}>›</Text>
+            </TouchableOpacity>
+            <View style={styles.dividerLine} />
+            <Text style={styles.editLabel}>{language === 'en' ? 'Account' : 'खाता'}</Text>
+            <TouchableOpacity style={[styles.row, {justifyContent: 'space-between'}]} onPress={logoutCustomer} accessibilityRole="button">
+              <Text style={{color: '#b42318', fontWeight: 'bold'}}>{language === 'en' ? 'Logout' : 'लॉगआउट'}</Text><Text style={{color: '#b42318', fontWeight: 'bold'}}>›</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {screen === 'language' && (
           <>
-        <View style={styles.dividerLine} />
-
-        <Text style={styles.title}>
-          {language === 'en' ? 'Settings' : 'सेटिंग्स'}
-        </Text>
         <Text style={styles.item}>{t('language')} / Language</Text>
         <Text style={styles.muted}>{t('chooseLanguage')}</Text>
         <TouchableOpacity
@@ -2748,7 +2762,7 @@ return (
         </View>
           </>
         )}
-        {button(language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ', () => setScreen('profile'))}
+        {button(language === 'en' ? 'Back' : 'वापस', () => setScreen(screen === 'settings' ? 'profile' : 'settings'))}
       </ScrollView>
     )}
 
