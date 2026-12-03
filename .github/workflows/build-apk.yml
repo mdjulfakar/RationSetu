@@ -39,6 +39,18 @@ jobs:
       - name: Generate Android Project
         run: npx expo prebuild --platform android --no-install
 
+      - name: Validate app identity and build settings
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const app = JSON.parse(fs.readFileSync('app.json', 'utf8')).expo;
+          if (app.name !== 'BILJEO') throw new Error('Unexpected app name');
+          if (app.android?.package !== 'in.rationsetu.app') throw new Error('Android package ID changed');
+          if (!Number.isInteger(app.android?.versionCode) || app.android.versionCode < 1) throw new Error('Invalid Android versionCode');
+          if (!app.version) throw new Error('Missing app version');
+          console.log('Validated:', app.name, app.android.package, app.version, 'versionCode', app.android.versionCode);
+          NODE
+
       - name: Configure existing production signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -134,6 +146,14 @@ jobs:
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
           "$APKSIGNER" verify --print-certs "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          EXPECTED_PACKAGE="$(node -p "require('./app.json').expo.android.package")"
+          EXPECTED_VERSION_CODE="$(node -p "require('./app.json').expo.android.versionCode")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='$EXPECTED_PACKAGE'" >/dev/null
+          printf '%s\n' "$BADGING" | grep -F "versionCode='$EXPECTED_VERSION_CODE'" >/dev/null
+          echo "APK package ID and versionCode match app.json."
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
