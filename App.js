@@ -1017,7 +1017,7 @@ function changeQuantity(id, difference) {
       if (duplicateAddress || serverResult.alreadySaved) {
         Alert.alert(
           language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
-          language === 'en' ? 'This address has already been saved.' : 'यह पता पहले से सेव है (Already Saved)।',
+          language === 'en' ? 'This address has already been saved.' : 'यह पता पहले से सेव है।',
         );
       } else {
         Alert.alert(t('success'), language === 'en' ? 'Address saved successfully.' : 'आपका पता सफलतापूर्वक सेव हो गया है।');
@@ -2637,11 +2637,17 @@ return (
                 const cleanPin = String(item.pinCode || profilePinCode || '').replace(/\D/g, '');
                 const locationKey = `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}:${cleanPin}`;
                 const legacyLocationKey = `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
-                const existingLocation = (await AsyncStorage.getItem(locationKey)) || (await AsyncStorage.getItem(legacyLocationKey));
+                const serverLocation = item.customer_lat != null && item.customer_lng != null
+                  ? JSON.stringify({customer_lat: item.customer_lat, customer_lng: item.customer_lng}) : null;
+                const existingLocation = (await AsyncStorage.getItem(locationKey)) || (await AsyncStorage.getItem(legacyLocationKey)) || serverLocation;
                 if (existingLocation) {
-                  if (!(await AsyncStorage.getItem(locationKey))) {
-                    await AsyncStorage.setItem(locationKey, existingLocation);
-                  }
+                  const savedGps = JSON.parse(existingLocation);
+                  const synced = await apiRequest('/api/device/addresses/' + encodeURIComponent(item.id), {
+                    method: 'PUT', headers: {'x-device-id': deviceId},
+                    body: JSON.stringify({address: item.address, pin_code: cleanPin, label: item.label, ...savedGps}),
+                  });
+                  if (!synced.success) throw new Error(synced.message || 'GPS सेव नहीं हुई।');
+                  if (!(await AsyncStorage.getItem(locationKey))) await AsyncStorage.setItem(locationKey, existingLocation);
                   Alert.alert(language === 'en' ? 'Already Saved' : 'पहले से सेव है', language === 'en' ? 'GPS for this address is already saved and will be reused.' : 'इस पते की GPS पहले से सेव है और आगे उसी का इस्तेमाल होगा।');
                   return;
                 }
