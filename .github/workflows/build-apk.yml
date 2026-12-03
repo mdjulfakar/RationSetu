@@ -40,11 +40,68 @@ jobs:
       - name: Generate Android Project
         run: npx expo prebuild --platform android --no-install
 
+      - name: Configure existing production signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_STORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-key.jks
+          test -s android/app/upload-key.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          if "signingConfigs.release" in s:
+              raise SystemExit("Release signing already configured; refusing duplicate modification.")
+          marker = "    buildTypes {"
+          if marker not in s:
+              raise SystemExit("Could not find Android buildTypes block; refusing to build unsigned.")
+          signing = """    signingConfigs {
+              release {
+                  storeFile file("upload-key.jks")
+                  storePassword System.getenv("ANDROID_STORE_PASSWORD")
+                  keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                  keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+              }
+          }
+
+          """
+          s = s.replace(marker, signing + marker, 1)
+          old = "signingConfig signingConfigs.debug"
+          if old not in s:
+              raise SystemExit("Could not find default debug signing assignment; refusing to build.")
+          s = s.replace(old, "signingConfig signingConfigs.release", 1)
+          p.write_text(s)
+          PY
+          keytool -list -keystore android/app/upload-key.jks -storepass "$ANDROID_STORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Existing production keystore loaded and configured."
+
       - name: Build Release APK
+        env:
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease
+
+      - name: Verify APK signature
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --print-certs "$APK"
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
@@ -52,4 +109,3 @@ jobs:
           name: BILJEO-Release-APK
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-
