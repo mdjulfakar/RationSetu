@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/remaining-five-dec-2026
+      - fix/saved-address-edit-remove-mic
   workflow_dispatch:
 
 jobs:
