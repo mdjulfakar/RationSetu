@@ -58,7 +58,7 @@ jobs:
           raw = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
           if raw.startswith("data:") and "," in raw:
               raw = raw.split(",", 1)[1]
-          compact = re.sub(r"\\s+", "", raw).replace("-", "+").replace("_", "/")
+          compact = re.sub(r"\s+", "", raw).replace("-", "+").replace("_", "/")
           compact += "=" * ((4 - len(compact) % 4) % 4)
           try:
               decoded = base64.b64decode(compact, validate=True)
