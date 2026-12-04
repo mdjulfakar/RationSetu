@@ -1526,6 +1526,129 @@ app.post("/api/presence/heartbeat", (req, res) => {
   });
 });
 
+// ================= ADMIN: SERVER-BACKED SHOP MANAGEMENT =================
+
+app.get("/api/admin/shops", requireAdmin, async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from("rationsetu_shops")
+      .select("*")
+      .order("created_at", { ascending: true });
+    if (error) return res.status(500).json({ success: false, message: error.message });
+    return res.json({ success: true, shops: data || [] });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.post("/api/admin/shops", requireAdmin, async (req, res) => {
+  try {
+    const name = String(req.body?.name || "").trim();
+    const address = String(req.body?.address || "").trim();
+    if (!name || name.length > 120 || address.length > 500) {
+      return res.status(400).json({ success: false, message: "दुकान का सही नाम और अधिकतम 500 अक्षरों का पता दें।" });
+    }
+    const { data, error } = await supabase
+      .from("rationsetu_shops")
+      .insert({ name, address })
+      .select("*")
+      .single();
+    if (error) {
+      if (error.code === "23505") return res.status(409).json({ success: false, message: "यह दुकान पहले से मौजूद है।" });
+      return res.status(500).json({ success: false, message: error.message });
+    }
+    return res.status(201).json({ success: true, shop: data, message: "दुकान सर्वर पर सेव हो गई।" });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.delete("/api/admin/shops/:id", requireAdmin, async (req, res) => {
+  try {
+    const [{ count: orderCount, error: orderError }, { count: paymentCount, error: paymentError }] = await Promise.all([
+      supabase.from("orders").select("id", { count: "exact", head: true }).eq("shop_id", req.params.id),
+      supabase.from("rationsetu_shop_payments").select("id", { count: "exact", head: true }).eq("shop_id", req.params.id)
+    ]);
+    if (orderError) return res.status(500).json({ success: false, message: orderError.message });
+    if (paymentError) return res.status(500).json({ success: false, message: paymentError.message });
+    if ((orderCount || 0) > 0 || (paymentCount || 0) > 0) {
+      return res.status(409).json({ success: false, message: "इस दुकान से ऑर्डर या भुगतान जुड़ा है; हिसाब सुरक्षित रखने के लिए इसे हटाया नहीं जा सकता।" });
+    }
+    const { data, error } = await supabase
+      .from("rationsetu_shops")
+      .delete()
+      .eq("id", req.params.id)
+      .select("id")
+      .maybeSingle();
+    if (error) return res.status(500).json({ success: false, message: error.message });
+    if (!data) return res.status(404).json({ success: false, message: "दुकान नहीं मिली।" });
+    return res.json({ success: true, message: "दुकान हटा दी गई।" });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ================= ADMIN: ACCOUNTING SHOP ASSIGNMENT + PAYMENTS =================
+
+// Assign one order to a shop. This is admin-only; no customer app change is required.
+app.patch("/api/admin/orders/:id/shop", requireAdmin, async (req, res) => {
+  try {
+    const shopId = String(req.body?.shop_id || "").trim();
+    if (!shopId) {
+      return res.status(400).json({ success: false, message: "दुकान चुनना जरूरी है।" });
+    }
+    const { data: shop, error: shopError } = await supabase
+      .from("rationsetu_shops").select("id").eq("id", shopId).maybeSingle();
+    if (shopError) return res.status(500).json({ success: false, message: shopError.message });
+    if (!shop) return res.status(404).json({ success: false, message: "दुकान नहीं मिली।" });
+
+    const { data, error } = await supabase
+      .from("orders").update({ shop_id: shopId }).eq("id", req.params.id)
+      .select("*").single();
+    if (error) return res.status(500).json({ success: false, message: error.message });
+    return res.json({ success: true, order: data, message: "ऑर्डर दुकान से जोड़ दिया गया।" });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.get("/api/admin/shop-payments", requireAdmin, async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from("rationsetu_shop_payments").select("*")
+      .order("paid_at", { ascending: false });
+    if (error) return res.status(500).json({ success: false, message: error.message });
+    return res.json({ success: true, payments: data || [] });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.post("/api/admin/shop-payments", requireAdmin, async (req, res) => {
+  try {
+    const shopId = String(req.body?.shop_id || "").trim();
+    const amount = Number(req.body?.amount);
+    const note = String(req.body?.note || "").trim().slice(0, 500);
+    if (!shopId || !Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ success: false, message: "दुकान और सही भुगतान राशि भरें।" });
+    }
+    const { data: shop, error: shopError } = await supabase
+      .from("rationsetu_shops").select("id").eq("id", shopId).maybeSingle();
+    if (shopError) return res.status(500).json({ success: false, message: shopError.message });
+    if (!shop) return res.status(404).json({ success: false, message: "दुकान नहीं मिली।" });
+
+    const { data, error } = await supabase
+      .from("rationsetu_shop_payments")
+      .insert({ shop_id: shopId, amount: Number(amount.toFixed(2)), note })
+      .select("*").single();
+    if (error) return res.status(500).json({ success: false, message: error.message });
+    return res.status(201).json({ success: true, payment: data, message: "भुगतान सर्वर पर दर्ज हो गया।" });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+
 // ================= SEPARATE BUSINESS PANEL (CUSTOMER DATA IS NOT USED) =================
 // These routes only access rationsetu_business_* tables. They never read or write
 // customer products, customer prices, orders, or customer bills.
