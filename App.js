@@ -1664,7 +1664,7 @@ if (
         clearInterval(interval);
         appStateSubscription?.remove();
       };
-    }, [screen, data.orders]);
+    }, [screen]);
 
     async function refreshCustomerOrder(order) {
       if (!order.customerOrderToken) {
