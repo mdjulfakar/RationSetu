@@ -23,16 +23,6 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
-      ],
-      [
-        "expo-speech-recognition",
-        {
-          "microphonePermission": "BILJEO को आवाज़ से सामान खोजने के लिए माइक्रोफोन इस्तेमाल करने दें।",
-          "speechRecognitionPermission": "BILJEO को आवाज़ पहचानने की अनुमति दें।",
-          "androidSpeechServicePackages": [
-            "com.google.android.googlequicksearchbox"
-          ]
-        }
       ]
     ]
   }
