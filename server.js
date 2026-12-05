@@ -617,6 +617,24 @@ app.put('/api/device/addresses/:id', async (req, res) => {
   } catch (error) { return res.status(500).json({success:false,message:error.message}); }
 });
 
+
+app.delete('/api/device/addresses/:id', async (req, res) => {
+  try {
+    const deviceKey = readCustomerDeviceKey(req, res);
+    if (!deviceKey) return;
+    const addressId = String(req.params.id || '').trim();
+    if (!addressId) return res.status(400).json({success:false,message:'पते की पहचान जरूरी है।'});
+    const {data:existing,error:readError} = await supabase.from('customer_device_addresses')
+      .select('id,device_key').eq('id',addressId).eq('device_key',deviceKey).maybeSingle();
+    if (readError) return res.status(500).json({success:false,message:readError.message});
+    if (!existing) return res.status(404).json({success:false,message:'सेव पता नहीं मिला।'});
+    const {error:deleteError} = await supabase.from('customer_device_addresses')
+      .delete().eq('id',addressId).eq('device_key',deviceKey);
+    if (deleteError) return res.status(500).json({success:false,message:deleteError.message});
+    return res.json({success:true,deleted_id:addressId});
+  } catch (error) { return res.status(500).json({success:false,message:error.message}); }
+});
+
  // ================= CUSTOMER: VIEW ONE SAVED ORDER STATUS =================
 
 app.get(
