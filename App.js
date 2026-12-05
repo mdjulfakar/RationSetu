@@ -3297,11 +3297,15 @@ return (
       {button(shop.is_active?(language==='en'?'Deactivate':'दुकान बंद करें'):(language==='en'?'Activate':'दुकान चालू करें'),()=>toggleBusinessShop(shop),false,businessLoading)}
     </View>)}
     <Text style={styles.title}>{language==='en'?'Assign orders to shops':'ऑर्डर को दुकान से जोड़ें'}</Text>
-    {data.orders.filter(order=>!['Delivered','Cancelled'].includes(order.status)).map(order=>{
+    {data.orders.filter(order=>{
+      const link=businessData.orderLinks.find(item=>String(item.order_id)===String(order.id));
+      return !['Delivered','Cancelled'].includes(order.status) || (order.status==='Delivered' && (!link || link.assignment_source==='legacy'));
+    }).map(order=>{
       const link=businessData.orderLinks.find(item=>String(item.order_id)===String(order.id));
       return <View style={styles.card} key={`business-order-${order.id}`}>
         <Text style={styles.item}>#{order.id} · {order.customer||'-'}</Text>
         <Text>{language==='en'?'Current shop':'अभी जुड़ी दुकान'}: {businessData.shops.find(shop=>shop.id===link?.shop_id)?.name||(language==='en'?'Not assigned':'नहीं जुड़ी')}</Text>
+        {link?.assignment_source==='legacy'?<Text style={styles.statusText}>{language==='en'?'Old assignment unverified — select the correct shop again':'पुरानी दुकान की एंट्री सत्यापित नहीं — सही दुकान फिर से चुनें'}</Text>:null}
         <Text style={styles.muted}>{language==='en'?'Select a shop:':'दुकान चुनें:'}</Text>
         <View style={styles.actionRow}>{businessData.shops.filter(shop=>shop.is_active).map(shop=>button(shop.name,()=>assignOrderToBusinessShop(order.id,shop.id),false,businessLoading))}</View>
       </View>;
@@ -3317,6 +3321,7 @@ return (
       <Text>{language==='en'?'Shop sales':'कुल दुकान बिक्री'}: {money(businessData.totals.shopGross)}</Text>
       <Text>{language==='en'?'Shopkeepers 97%':'दुकानदार 97%'}: {money(businessData.totals.shopkeeper)}</Text>
       <Text>{language==='en'?'BILJEO commission 3%':'BILJEO कमीशन 3%'}: {money(businessData.totals.platform)}</Text>
+      <Text>{language==='en'?'BILJEO app fee (₹5 per delivered order)':'BILJEO ऐप फीस (हर डिलीवर ऑर्डर पर ₹5)'}: {money(businessData.totals.appFee)}</Text>
       <Text>{language==='en'?'Received from shops':'दुकानों से प्राप्त'}: {money(businessData.totals.platformPaid)}</Text>
       <Text style={styles.statusText}>{language==='en'?'Outstanding':'दुकानों से बाकी'}: {money(businessData.totals.platformOutstanding)}</Text>
       <Text>{language==='en'?'Delivery charges':'कुल डिलीवरी चार्ज'}: {money(businessData.totals.deliveryGross)}</Text>
@@ -3331,7 +3336,9 @@ return (
         <Text>{language==='en'?'Sales':'कुल बिक्री'}: {money(totals.shopGross)}</Text>
         <Text>{language==='en'?'Shopkeeper 97%':'दुकानदार 97%'}: {money(totals.shopkeeper)}</Text>
         <Text>BILJEO 3%: {money(totals.platform)}</Text>
+        <Text>{language==='en'?'BILJEO app fee':'BILJEO ऐप फीस'}: {money(totals.appFee)}</Text>
         <Text>{language==='en'?'Paid':'जमा'}: {money(totals.platformPaid)}</Text>
+        {totals.platformAdvance>0?<Text>{language==='en'?'Advance/extra paid':'अग्रिम/ज्यादा जमा'}: {money(totals.platformAdvance)}</Text>:null}
         <Text style={styles.statusText}>{language==='en'?'Outstanding':'बाकी'}: {money(totals.platformOutstanding)}</Text>
         <Text>{language==='en'?'Delivery charges':'डिलीवरी चार्ज'}: {money(totals.deliveryGross)}</Text>
         <Text>{language==='en'?'Delivery person 90%':'डिलीवरी बॉय 90%'}: {money(totals.deliveryPerson)}</Text>
@@ -3341,11 +3348,11 @@ return (
         {button(language==='en'?'Save payment':'भुगतान जमा करें',()=>recordBusinessPayment(shop),false,businessLoading)}
       </View>;
     })}
-    <Text style={styles.title}>{language==='en'?'Recent account entries':'हाल के हिसाब की एंट्री'}</Text>
-    {businessData.entries.slice(0,30).map(entry=><View style={styles.card} key={entry.id}>
-      <Text style={styles.item}>{entry.entry_type==='delivery'?(language==='en'?'Delivery':'डिलीवरी'):(language==='en'?'Shop sale':'दुकान बिक्री')} · {money(entry.gross_amount)}</Text>
+    <Text style={styles.title}>{language==='en'?'All account entries':'हिसाब की सभी एंट्री'}</Text>
+    {businessData.entries.map(entry=><View style={styles.card} key={entry.id}>
+      <Text style={styles.item}>{entry.entry_type==='delivery'?(language==='en'?'Delivery':'डिलीवरी'):entry.entry_type==='app_fee'?(language==='en'?'App fee':'ऐप फीस'):(language==='en'?'Shop sale':'दुकान बिक्री')} · {money(entry.gross_amount)}</Text>
       <Text>{language==='en'?'Date':'तारीख'}: {entry.entry_date?new Date(entry.entry_date).toLocaleString():'-'}</Text>
-      {entry.entry_type==='delivery'?<Text>{language==='en'?'Delivery person':'डिलीवरी बॉय'}: {money(entry.delivery_person_amount)} | BILJEO: {money(entry.delivery_platform_amount)}</Text>:<Text>{language==='en'?'Shopkeeper':'दुकानदार'}: {money(entry.shopkeeper_amount)} | BILJEO: {money(entry.platform_amount)}</Text>}
+      {entry.entry_type==='delivery'?<Text>{language==='en'?'Delivery person':'डिलीवरी बॉय'}: {money(entry.delivery_person_amount)} | BILJEO: {money(entry.delivery_platform_amount)}</Text>:entry.entry_type==='app_fee'?<Text>{language==='en'?'BILJEO app fee':'BILJEO ऐप फीस'}: {money(entry.app_fee_amount??entry.gross_amount)}</Text>:<Text>{language==='en'?'Shopkeeper':'दुकानदार'}: {money(entry.shopkeeper_amount)} | BILJEO: {money(entry.platform_amount)}</Text>}
     </View>)}
     {button(language==='en'?'Refresh accounts':'हिसाब रिफ्रेश करें',()=>loadBusinessSummary(),false,businessLoading)}
     {button(language==='en'?'Back to Admin Panel':'एडमिन पैनल पर वापस जाएँ',()=>setScreen('admin'),true)}
