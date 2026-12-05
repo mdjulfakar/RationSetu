@@ -17,6 +17,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as Application from 'expo-application';
+import {ExpoSpeechRecognitionModule} from 'expo-speech-recognition';
 
 const API_BASE_URL = 'https://rationsetu-service.onrender.com';
 const KEY = 'rationsetu_v1';
@@ -456,6 +457,7 @@ export default function App() {
   const [newOfferImage, setNewOfferImage] = useState(null);
   const [editingOfferId, setEditingOfferId] = useState('');
   const [search, setSearch] = useState('');
+  const [isListening, setIsListening] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState('');
   const [addressDraft, setAddressDraft] = useState({
     label: '', mobile: '', houseFlat: '', streetLocality: '', villageCity: '',
@@ -486,6 +488,26 @@ export default function App() {
   const [apiError, setApiError] = useState('');
   const [isOnline, setIsOnline] = useState(false);
   const [presenceClientId, setPresenceClientId] = useState('');
+
+  useEffect(() => {
+    const resultSubscription = ExpoSpeechRecognitionModule.addListener('result', event => {
+      const transcript = event.results?.[0]?.transcript;
+      if (transcript) setSearch(transcript);
+    });
+    const endSubscription = ExpoSpeechRecognitionModule.addListener('end', () => setIsListening(false));
+    const errorSubscription = ExpoSpeechRecognitionModule.addListener('error', event => {
+      setIsListening(false);
+      if (event.error !== 'aborted') {
+        Alert.alert(language === 'en' ? 'Voice search' : 'वॉइस सर्च',
+          event.message || (language === 'en' ? 'Speech recognition is unavailable.' : 'आवाज़ पहचान उपलब्ध नहीं है।'));
+      }
+    });
+    return () => {
+      resultSubscription.remove();
+      endSubscription.remove();
+      errorSubscription.remove();
+    };
+  }, [language]);
 
   useEffect(() => {
     loadOffers();
@@ -817,6 +839,27 @@ export default function App() {
       )}
     </View>
   );
+async function startVoiceSearch() {
+  try {
+    const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(language === 'en' ? 'Microphone permission' : 'माइक्रोफोन की अनुमति',
+        language === 'en' ? 'Allow microphone access to search by voice.' : 'आवाज़ से सामान खोजने के लिए माइक्रोफोन की अनुमति दें।');
+      return;
+    }
+    setIsListening(true);
+    ExpoSpeechRecognitionModule.start({
+      lang: language === 'en' ? 'en-IN' : 'hi-IN',
+      interimResults: true,
+      continuous: false,
+    });
+  } catch (error) {
+    setIsListening(false);
+    Alert.alert(language === 'en' ? 'Voice search unavailable' : 'वॉइस सर्च उपलब्ध नहीं',
+      error.message || (language === 'en' ? 'Please try again.' : 'कृपया दोबारा कोशिश करें।'));
+  }
+}
+
 function changeQuantity(id, difference) {
     const product = data.products.find(item => item.id === id);
     if (!product) return;
@@ -2295,7 +2338,14 @@ return (
           <Text style={styles.errorText}>{apiError}</Text>
         ) : null}
 
-        {field(search, setSearch, t('search'))}
+        <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
+          <View style={{flex:1}}>{field(search, setSearch, t('search'))}</View>
+          <TouchableOpacity onPress={isListening ? () => ExpoSpeechRecognitionModule.stop() : startVoiceSearch}
+            accessibilityRole="button" accessibilityLabel={language === 'en' ? 'Voice search' : 'आवाज़ से खोजें'}
+            style={{width:48,height:48,borderRadius:12,backgroundColor:'#eaf2ff',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#c8d9f3'}}>
+            <Text style={{fontSize:22}}>{isListening ? '⏹️' : '🎙️'}</Text>
+          </TouchableOpacity>
+        </View>
 
         <Text style={styles.serviceAreaText}>
           {language === 'en'
