@@ -1014,7 +1014,7 @@ function orderItemSubtotal(o){
  if(typeof items==='string'){try{items=JSON.parse(items);}catch{return null;}}
  if(!Array.isArray(items))return null;
  let sum=0,found=false;
- for(const it of o.items){
+ for(const it of items){
   if(!it||typeof it!=='object')continue;
   const qty=Number(it.qty??it.quantity??1);
   const unit=Number(it.price??it.unit_price??it.product_price);
