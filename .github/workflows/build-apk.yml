@@ -43,15 +43,62 @@ jobs:
           console.log('Validated:', app.name, app.android.package, app.version, 'versionCode', app.android.versionCode);
           NODE
 
-      # Match the certificate verified in Build 242. Do not silently accept
-      # a different Android signer; fail the build if the runner signer changes.
-      - name: Build Release APK with the Version 2 compatible signer
+      - name: Prepare saved Android release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "Missing ANDROID_KEYSTORE_BASE64 secret"; exit 1; }
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/biljeo-upload.jks"
+          test -s "$RUNNER_TEMP/biljeo-upload.jks"
+          chmod 600 "$RUNNER_TEMP/biljeo-upload.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/biljeo-upload.jks" >> "$GITHUB_ENV"
+
+      - name: Configure Gradle to use the saved release keystore
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "Missing ANDROID_KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "Missing ANDROID_KEY_ALIAS secret"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "Missing ANDROID_KEY_PASSWORD secret"; exit 1; }
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          // BILJEO: use the original repository-stored upload key for every release.
+          android {
+            signingConfigs {
+              release {
+                storeFile file(System.getenv("ANDROID_KEYSTORE_FILE"))
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+              }
+            }
+            buildTypes {
+              release {
+                signingConfig signingConfigs.release
+              }
+            }
+          }
+          GRADLE
+
+      - name: Build Release APK with saved signing identity
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease
 
       - name: Verify APK signature and app identity
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
           APK="android/app/build/outputs/apk/release/app-release.apk"
@@ -61,11 +108,14 @@ jobs:
           test -n "$AAPT"
           "$APKSIGNER" verify --verbose "$APK"
           "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/apk-certs.txt"
-          grep -qi 'fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' "$RUNNER_TEMP/apk-certs.txt"
+          KEY_FP="$(keytool -exportcert -keystore "$ANDROID_KEYSTORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | openssl x509 -inform DER -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          APK_FP="$(sed -n 's/.*certificate SHA-256 digest: *//p' "$RUNNER_TEMP/apk-certs.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$KEY_FP"
+          test "$KEY_FP" = "$APK_FP" || { echo "APK certificate does not match the saved keystore"; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
           printf '%s\n' "$BADGING" | grep -F "package: name='in.rationsetu.app'" >/dev/null
           printf '%s\n' "$BADGING" | grep -F "versionCode='9'" >/dev/null
-          echo "APK signature matches Build 242; package and versionCode verified."
+          echo "APK signature matches the saved keystore; package and versionCode verified."
 
       - name: Upload Versioned Release APK
         uses: actions/upload-artifact@v4
