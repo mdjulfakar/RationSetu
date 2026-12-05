@@ -927,9 +927,13 @@ app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
         const rows = [];
         const goods = Number(data.item_subtotal || 0);
         const delivery = Number(data.delivery_charge || 0);
+        const weightSurcharge = Number(data.weight_surcharge || 0);
+        const deliveryTotal = Number((delivery + weightSurcharge).toFixed(2));
         const appFee = Number(data.app_fee || 0);
-        if (goods > 0) rows.push({shop_id:shopId,entry_type:"shop_sale",gross_amount:goods,shopkeeper_amount:Number((goods*.97).toFixed(2)),platform_amount:Number((goods*.03).toFixed(2)),delivery_person_amount:0,delivery_platform_amount:0,source_order_id:data.id,note:"Automatic 97/3 sale split for delivered order"});
-        if (delivery > 0) rows.push({shop_id:shopId,entry_type:"delivery",gross_amount:delivery,shopkeeper_amount:0,platform_amount:0,delivery_person_amount:Number((delivery*.90).toFixed(2)),delivery_platform_amount:Number((delivery*.10).toFixed(2)),source_order_id:data.id,note:"Automatic 90/10 delivery split for delivered order"});
+        const shopkeeperShare = Number((goods * 0.97).toFixed(2));
+        const deliveryPersonShare = Number((deliveryTotal * 0.90).toFixed(2));
+        if (goods > 0) rows.push({shop_id:shopId,entry_type:"shop_sale",gross_amount:goods,shopkeeper_amount:shopkeeperShare,platform_amount:Number((goods-shopkeeperShare).toFixed(2)),delivery_person_amount:0,delivery_platform_amount:0,source_order_id:data.id,note:"Automatic 97/3 sale split for delivered order"});
+        if (deliveryTotal > 0) rows.push({shop_id:shopId,entry_type:"delivery",gross_amount:deliveryTotal,weight_surcharge_amount:weightSurcharge,shopkeeper_amount:0,platform_amount:0,delivery_person_amount:deliveryPersonShare,delivery_platform_amount:Number((deliveryTotal-deliveryPersonShare).toFixed(2)),source_order_id:data.id,note:"Delivery charge plus weight surcharge; 90/10 split"});
         if (appFee > 0) rows.push({shop_id:shopId,entry_type:"app_fee",gross_amount:appFee,app_fee_amount:appFee,shopkeeper_amount:0,platform_amount:0,delivery_person_amount:0,delivery_platform_amount:0,source_order_id:data.id,note:"Customer app/platform fee; recorded separately from shop commission"});
         if (rows.length) {
           const {error: ledgerError}=await supabase.from("rationsetu_business_entries").upsert(rows,{onConflict:"source_order_id,entry_type",ignoreDuplicates:true});
@@ -1890,8 +1894,6 @@ app.get("/api/admin/business/summary", requireAdmin, async (req, res) => {
       b.platformAdvance=Math.max(0,Number((b.platformPaid-b.platform).toFixed(2)));
       for(const k of Object.keys(totals))totals[k]+=b[k];
     }
-    totals.platformOutstanding=Math.max(0,Number((totals.platform-totals.platformPaid).toFixed(2)));
-    totals.platformAdvance=Math.max(0,Number((totals.platformPaid-totals.platform).toFixed(2)));
     return res.json({success:true,shops:shops||[],entries:entries||[],settlements:settlements||[],orderLinks:orderLinks||[],totals,shopTotals,activeCount:(shops||[]).filter(s=>s.is_active).length,inactiveCount:(shops||[]).filter(s=>!s.is_active).length});
   }catch(error){return res.status(500).json({success:false,message:error.message});}
 });
@@ -1921,6 +1923,17 @@ app.patch("/api/admin/business/orders/:id/shop", requireAdmin, async(req,res)=>{
     const {error:ledgerMoveError}=await supabase.from("rationsetu_business_entries")
       .update({shop_id}).eq("source_order_id",req.params.id);
     if(ledgerMoveError)throw ledgerMoveError;
+    const {data:order,error:orderError}=await supabase.from("orders").select("*").eq("id",req.params.id).maybeSingle();
+    if(orderError)throw orderError;
+    if(order?.status==="Delivered"){
+      const goods=Number(order.item_subtotal||0),delivery=Number(order.delivery_charge||0),weight=Number(order.weight_surcharge||0),appFee=Number(order.app_fee||0);
+      const deliveryTotal=Number((delivery+weight).toFixed(2)),shopkeeperShare=Number((goods*.97).toFixed(2)),deliveryPersonShare=Number((deliveryTotal*.90).toFixed(2));
+      const rows=[];
+      if(goods>0)rows.push({shop_id,entry_type:"shop_sale",gross_amount:goods,shopkeeper_amount:shopkeeperShare,platform_amount:Number((goods-shopkeeperShare).toFixed(2)),source_order_id:order.id,note:"Rebuilt/verified historical delivered order ledger"});
+      if(deliveryTotal>0)rows.push({shop_id,entry_type:"delivery",gross_amount:deliveryTotal,weight_surcharge_amount:weight,delivery_person_amount:deliveryPersonShare,delivery_platform_amount:Number((deliveryTotal-deliveryPersonShare).toFixed(2)),source_order_id:order.id,note:"Rebuilt/verified delivery plus weight surcharge ledger"});
+      if(appFee>0)rows.push({shop_id,entry_type:"app_fee",gross_amount:appFee,app_fee_amount:appFee,source_order_id:order.id,note:"Rebuilt/verified customer app fee"});
+      if(rows.length){const {error:rebuildError}=await supabase.from("rationsetu_business_entries").upsert(rows,{onConflict:"source_order_id,entry_type",ignoreDuplicates:true});if(rebuildError)throw rebuildError;}
+    }
     return res.json({success:true,link:data});
   }catch(error){return res.status(500).json({success:false,message:error.message});}
 });
@@ -1994,9 +2007,9 @@ app.post("/api/admin/business/entries", requireAdmin, async (req, res) => {
 
     const isDelivery = entry_type === "delivery";
     const shopkeeper_amount = isDelivery ? 0 : Number((gross_amount * 0.97).toFixed(2));
-    const platform_amount = isDelivery ? 0 : Number((gross_amount * 0.03).toFixed(2));
+    const platform_amount = isDelivery ? 0 : Number((gross_amount - shopkeeper_amount).toFixed(2));
     const delivery_person_amount = isDelivery ? Number((gross_amount * 0.90).toFixed(2)) : 0;
-    const delivery_platform_amount = isDelivery ? Number((gross_amount * 0.10).toFixed(2)) : 0;
+    const delivery_platform_amount = isDelivery ? Number((gross_amount - delivery_person_amount).toFixed(2)) : 0;
 
     const { data, error } = await supabase
       .from("rationsetu_business_entries")
