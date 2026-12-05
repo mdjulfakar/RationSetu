@@ -10,6 +10,7 @@ on:
       - feature/175-plus-192-accounting-final
       - fix/remaining-five-dec-2026
       - fix/saved-address-edit-remove-mic
+      - fix/profile-address-full-form-v234
 
 jobs:
   build:
@@ -48,8 +49,8 @@ jobs:
           const app = JSON.parse(fs.readFileSync('app.json', 'utf8')).expo;
           if (app.name !== 'BILJEO') throw new Error('Unexpected app name');
           if (app.android?.package !== 'in.rationsetu.app') throw new Error('Android package ID changed');
-          if (app.android?.versionCode !== 6) throw new Error('Expected versionCode 6');
-          if (app.version !== '3.0.3') throw new Error('Expected version 3.0.3');
+          if (app.android?.versionCode !== 7) throw new Error('Expected versionCode 7');
+          if (app.version !== '3.0.4') throw new Error('Expected version 3.0.4');
           console.log('Validated:', app.name, app.android.package, app.version, 'versionCode', app.android.versionCode);
           NODE
 
@@ -75,12 +76,12 @@ jobs:
           grep -qi 'fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' "$RUNNER_TEMP/apk-certs.txt"
           BADGING="$("$AAPT" dump badging "$APK")"
           printf '%s\n' "$BADGING" | grep -F "package: name='in.rationsetu.app'" >/dev/null
-          printf '%s\n' "$BADGING" | grep -F "versionCode='6'" >/dev/null
+          printf '%s\n' "$BADGING" | grep -F "versionCode='7'" >/dev/null
           echo "APK signature matches Version 2; package and versionCode verified."
 
       - name: Upload Versioned Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: BILJEO-v3.0.3-APK
+          name: BILJEO-v3.0.4-APK
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
