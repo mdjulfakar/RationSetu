@@ -12,6 +12,7 @@ on:
       - fix/saved-address-edit-remove-mic
       - fix/profile-address-full-form-v234
       - fix/biljeo-complete-update-236
+      - fix/biljeo-cart-home-address-only
 
 jobs:
   build:
