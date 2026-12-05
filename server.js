@@ -1670,6 +1670,35 @@ app.post("/api/admin/shop-payments", requireAdmin, async (req, res) => {
     if (shopError) return res.status(500).json({ success: false, message: shopError.message });
     if (!shop) return res.status(404).json({ success: false, message: "दुकान नहीं मिली।" });
 
+    const [{ data: deliveredOrders, error: ordersError }, { data: existingPayments, error: paymentsError }] = await Promise.all([
+      supabase.from("orders").select("item_subtotal,items").eq("shop_id", shopId).eq("status", "Delivered"),
+      supabase.from("rationsetu_shop_payments").select("amount").eq("shop_id", shopId)
+    ]);
+    if (ordersError) return res.status(500).json({ success: false, message: ordersError.message });
+    if (paymentsError) return res.status(500).json({ success: false, message: paymentsError.message });
+
+    const subtotalForOrder = (order) => {
+      if (order.item_subtotal !== null && order.item_subtotal !== undefined && order.item_subtotal !== "" && Number.isFinite(Number(order.item_subtotal))) return Number(order.item_subtotal);
+      let items = order.items;
+      if (typeof items === "string") { try { items = JSON.parse(items); } catch { return 0; } }
+      if (!Array.isArray(items)) return 0;
+      return items.reduce((sum, item) => {
+        if (!item || typeof item !== "object") return sum;
+        const qty = Number(item.qty ?? item.quantity ?? 1);
+        const unit = Number(item.price ?? item.unit_price ?? item.product_price);
+        const line = Number(item.total_price ?? item.subtotal);
+        if (Number.isFinite(line) && line >= 0) return sum + line;
+        if (Number.isFinite(unit) && unit >= 0 && Number.isFinite(qty) && qty > 0) return sum + unit * qty;
+        return sum;
+      }, 0);
+    };
+    const commissionDue = Number(((deliveredOrders || []).reduce((sum, order) => sum + subtotalForOrder(order), 0) * 0.03).toFixed(2));
+    const paidAlready = Number((existingPayments || []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0).toFixed(2));
+    const outstanding = Math.max(0, Number((commissionDue - paidAlready).toFixed(2)));
+    if (amount > outstanding + 0.001) {
+      return res.status(409).json({ success: false, message: `इस दुकान का बाकी 3% कमीशन ₹${outstanding.toFixed(2)} है। इससे अधिक भुगतान दर्ज नहीं हो सकता।` });
+    }
+
     const { data, error } = await supabase
       .from("rationsetu_shop_payments")
       .insert({ shop_id: shopId, amount: Number(amount.toFixed(2)), note })
