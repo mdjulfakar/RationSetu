@@ -623,7 +623,7 @@ export default function App() {
           }
           const addressResult = await apiRequest('/api/device/addresses', {headers: {'x-device-id': androidDeviceId}});
           if (active && addressResult.success && Array.isArray(addressResult.addresses)) {
-            const addresses = addressResult.addresses.map(item => ({id:String(item.id),label:item.label,address:item.address,pinCode:String(item.pin_code || ''),customer_lat:item.customer_lat,customer_lng:item.customer_lng}));
+            const addresses = addressResult.addresses.map(item => ({id:String(item.id),label:item.label,address:item.address,pinCode:String(item.pin_code || ''),customer_lat:item.customer_lat,customer_lng:item.customer_lng,details:parseAddressDetails({label:item.label,address:item.address,pinCode:String(item.pin_code || ''),customer_lat:item.customer_lat,customer_lng:item.customer_lng})}));
             setSavedAddresses(addresses);
             setSelectedAddressId(addresses[0]?.id || '');
             const rawProfile = await AsyncStorage.getItem(PROFILE_KEY);
