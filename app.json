@@ -5,12 +5,12 @@
     "version": "3.0.6",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "icon": "./assets/RationSetu_App_Icon.png",
+    "icon": "./assets/a_clean_modern_app_icon_logo_design_in_a_square.png",
     "android": {
       "package": "in.rationsetu.app",
       "versionCode": 9,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/RationSetu_App_Icon.png",
+        "foregroundImage": "./assets/a_clean_modern_app_icon_logo_design_in_a_square.png",
         "backgroundColor": "#FFFFFF"
       }
     },
