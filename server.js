@@ -936,7 +936,19 @@ app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
           if(ledgerError) throw ledgerError;
         }
         businessLedgerSaved = true;
-      } catch(ledgerError) { businessLedgerSaved=false; console.error("Automatic business ledger failed:",ledgerError.message); }
+      } catch(ledgerError) {
+        businessLedgerSaved=false;
+        console.error("Automatic business ledger failed:",ledgerError.message);
+        // Do not leave an order marked Delivered if its financial ledger failed.
+        const {error:rollbackError}=await supabase.from("orders")
+          .update({status:previousOrder.status}).eq("id",data.id).eq("status","Delivered");
+        if(rollbackError) console.error("Order status rollback failed:",rollbackError.message);
+        return res.status(500).json({
+          success:false,
+          code:"BUSINESS_LEDGER_SAVE_FAILED",
+          message:"हिसाब सेव नहीं हुआ, इसलिए ऑर्डर का डिलीवर स्टेटस वापस रखा गया। कृपया हिसाब की SQL migration जाँचें।"
+        });
+      }
     }
 
     const { error: historyError } = await supabase
