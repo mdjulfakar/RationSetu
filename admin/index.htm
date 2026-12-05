@@ -1009,8 +1009,10 @@ $('addShopBtn').onclick=async()=>{
 $('refreshShops').onclick=loadShops;
 
 function orderItemSubtotal(o){
- if(Number.isFinite(Number(o.item_subtotal)) && o.item_subtotal!==null && o.item_subtotal!==undefined) return Number(o.item_subtotal);
- if(!Array.isArray(o.items))return null;
+ if(o.item_subtotal!==null && o.item_subtotal!==undefined && o.item_subtotal!=='' && Number.isFinite(Number(o.item_subtotal))) return Number(o.item_subtotal);
+ let items=o.items;
+ if(typeof items==='string'){try{items=JSON.parse(items);}catch{return null;}}
+ if(!Array.isArray(items))return null;
  let sum=0,found=false;
  for(const it of o.items){
   if(!it||typeof it!=='object')continue;
@@ -1042,18 +1044,20 @@ async function loadAccounts(){
   const productSales=assigned.reduce((sum,o)=>sum+(orderItemSubtotal(o)||0),0);
   const knownAssigned=assigned.filter(o=>orderItemSubtotal(o)!==null).length;
   const productShare=productSales*.03;
-  const appExpense=assigned.length*5;
-  const deliveryShare=delivered.reduce((sum,o)=>sum+Math.max(0,Number(o.delivery_charge)||0)*.10,0);
+  const appExpense=delivered.length*5;
+  const deliveryGross=delivered.reduce((sum,o)=>sum+Math.max(0,Number(o.delivery_charge)||0)+Math.max(0,Number(o.weight_surcharge)||0),0);
+  const deliveryShare=deliveryGross*.10;
   $('accountSummary').innerHTML=`
    <p><b>कुल ऑर्डर:</b> ${accountingOrders.length}</p>
    <p><b>Delivered:</b> ${delivered.length} | <b>Cancelled:</b> ${cancelled.length}</p>
    <p><b>दुकान से जुड़े Delivered ऑर्डर:</b> ${assigned.length} | <b>दुकान चुनना बाकी:</b> ${unassigned.length}</p>
    <p><b>जुड़े ऑर्डर की उत्पाद बिक्री:</b> ${money2(productSales)}</p>
-   <p><b>दुकानों से देय 3% हिस्सा:</b> ${money2(productShare)}</p>
-   <p><b>दुकानों से ऐप खर्च (₹5 × जुड़े Delivered ऑर्डर):</b> ${money2(appExpense)}</p>
-   <p><b>डिलीवरी चार्ज पर प्लेटफॉर्म का 10% हिस्सा:</b> ${money2(deliveryShare)}</p>
-   <p><b>कुल ज्ञात प्लेटफॉर्म हिस्सा:</b> ${money2(productShare+appExpense+deliveryShare)}</p>
-   <p class="muted">Cancelled ऑर्डर पर कोई हिस्सा नहीं जोड़ा गया। दुकानवार बकाया में केवल Delivered और दुकान से जुड़े ऑर्डर शामिल हैं। जिन ऑर्डर में दुकान नहीं चुनी गई, उन्हें नीचे जोड़ें।</p>`;
+   <p><b>दुकानों से देय 3% कमीशन:</b> ${money2(productShare)}</p>
+   <p><b>BILJEO ऐप फीस (₹5 × सभी Delivered ऑर्डर):</b> ${money2(appExpense)}</p>
+   <p><b>डिलीवरी + वजन शुल्क:</b> ${money2(deliveryGross)}</p>
+   <p><b>इस पर BILJEO का 10% हिस्सा:</b> ${money2(deliveryShare)}</p>
+   <p><b>कुल ज्ञात BILJEO हिस्सा:</b> ${money2(productShare+appExpense+deliveryShare)}</p>
+   <p class="muted">Cancelled ऑर्डर पर कोई हिस्सा नहीं जोड़ा गया। दुकानवार बकाया में केवल Delivered ऑर्डरों की उत्पाद बिक्री का 3% शामिल है। ऐप फीस और डिलीवरी हिस्सा दुकान के बकाये से अलग हैं।</p>`;
   renderShopAccounts();
   renderAccountOrders(delivered);
   renderPayments();
@@ -1064,20 +1068,16 @@ function renderShopAccounts(){
  $('shopAccounts').innerHTML=serverShops.length?serverShops.map(s=>{
   const orders=accountingOrders.filter(o=>String(o.status||'').toLowerCase()==='delivered'&&String(o.shop_id)===String(s.id));
   const sales=orders.reduce((sum,o)=>sum+(orderItemSubtotal(o)||0),0);
-  const commission=sales*.03;
-  const appExpense=orders.length*5;
-  const due=commission+appExpense;
+  const commission=Number((sales*.03).toFixed(2));
   const paid=accountingPayments.filter(p=>String(p.shop_id)===String(s.id)).reduce((sum,p)=>sum+Number(p.amount||0),0);
-  const balance=due-paid;
+  const balance=Number((commission-paid).toFixed(2));
   return `<article class="order"><b>${esc(s.name)}</b>
    <p>Delivered ऑर्डर: ${orders.length}</p>
    <p>उत्पाद बिक्री: ${money2(sales)}</p>
-   <p>RationSetu का 3% कमीशन: ${money2(commission)}</p>
-   <p>ऐप खर्च (₹5 × ${orders.length} Delivered ऑर्डर): ${money2(appExpense)}</p>
-   <p>कुल दुकान से देय: ${money2(due)}</p>
+   <p>BILJEO का 3% कमीशन: ${money2(commission)}</p>
    <p>दुकान से दर्ज भुगतान: ${money2(paid)}</p>
-   <p><b>${balance>=0?'दुकान से लेना बाकी':'अग्रिम जमा'}: ${money2(Math.abs(balance))}</b></p>
-   <p class="muted">${balance<0?'यह जमा राशि अगले Delivered ऑर्डरों के 3% कमीशन और ₹5 प्रति ऑर्डर ऐप खर्च में समायोजित होगी।':'भुगतान दर्ज होने पर यह रकम बकाया से घटेगी।'}</p>
+   <p><b>${balance>=0?'दुकान से कमीशन बाकी':'इसी दुकान में अग्रिम जमा'}: ${money2(Math.abs(balance))}</b></p>
+   <p class="muted">${balance<0?'यह अग्रिम केवल इसी दुकान के भविष्य के 3% कमीशन में समायोजित होगा; दूसरी दुकान में नहीं।':'भुगतान केवल इसी दुकान के बचे हुए 3% कमीशन के विरुद्ध दर्ज होगा।'}</p>
   </article>`;
  }).join(''):'<p class="muted">पहले दुकान मैनेजमेंट में दुकान जोड़ें।</p>';
  const opts='<option value="">दुकान चुनें</option>'+serverShops.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
@@ -1128,6 +1128,13 @@ function renderPayments(){
 $('savePayment').onclick=async()=>{
  const shop_id=$('paymentShop').value,amount=Number($('paymentAmount').value),note=$('paymentNote').value.trim();
  if(!shop_id||!Number.isFinite(amount)||amount<=0){$('accountsMsg').textContent='दुकान और सही भुगतान राशि भरें।';return;}
+ const shop=serverShops.find(s=>String(s.id)===String(shop_id));
+ const shopOrders=accountingOrders.filter(o=>String(o.status||'').toLowerCase()==='delivered'&&String(o.shop_id)===String(shop_id));
+ const shopSales=shopOrders.reduce((sum,o)=>sum+(orderItemSubtotal(o)||0),0);
+ const commission=Number((shopSales*.03).toFixed(2));
+ const alreadyPaid=accountingPayments.filter(p=>String(p.shop_id)===String(shop_id)).reduce((sum,p)=>sum+Number(p.amount||0),0);
+ const outstanding=Math.max(0,Number((commission-alreadyPaid).toFixed(2)));
+ if(amount>outstanding+0.001){$('accountsMsg').textContent='इस दुकान का बाकी 3% कमीशन '+money2(outstanding)+' है। इससे अधिक भुगतान दर्ज नहीं होगा।';return;}
  $('savePayment').disabled=true;
  try{
   await api('/api/admin/shop-payments',{method:'POST',headers:headers(),body:JSON.stringify({shop_id,amount,note})});
