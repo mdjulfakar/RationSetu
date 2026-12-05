@@ -3324,7 +3324,7 @@ return (
       <Text>{language==='en'?'BILJEO app fee (₹5 per delivered order)':'BILJEO ऐप फीस (हर डिलीवर ऑर्डर पर ₹5)'}: {money(businessData.totals.appFee)}</Text>
       <Text>{language==='en'?'Received from shops':'दुकानों से प्राप्त'}: {money(businessData.totals.platformPaid)}</Text>
       <Text style={styles.statusText}>{language==='en'?'Outstanding':'दुकानों से बाकी'}: {money(businessData.totals.platformOutstanding)}</Text>
-      <Text>{language==='en'?'Delivery charges':'कुल डिलीवरी चार्ज'}: {money(businessData.totals.deliveryGross)}</Text>
+      <Text>{language==='en'?'Delivery + weight charges':'डिलीवरी + वजन शुल्क'}: {money(businessData.totals.deliveryGross)}</Text>
       <Text>{language==='en'?'Delivery persons 90%':'डिलीवरी बॉय 90%'}: {money(businessData.totals.deliveryPerson)}</Text>
       <Text>{language==='en'?'BILJEO delivery 10%':'BILJEO डिलीवरी 10%'}: {money(businessData.totals.deliveryPlatform)}</Text>
     </View>
@@ -3340,7 +3340,7 @@ return (
         <Text>{language==='en'?'Paid':'जमा'}: {money(totals.platformPaid)}</Text>
         {totals.platformAdvance>0?<Text>{language==='en'?'Advance/extra paid':'अग्रिम/ज्यादा जमा'}: {money(totals.platformAdvance)}</Text>:null}
         <Text style={styles.statusText}>{language==='en'?'Outstanding':'बाकी'}: {money(totals.platformOutstanding)}</Text>
-        <Text>{language==='en'?'Delivery charges':'डिलीवरी चार्ज'}: {money(totals.deliveryGross)}</Text>
+        <Text>{language==='en'?'Delivery + weight charges':'डिलीवरी + वजन शुल्क'}: {money(totals.deliveryGross)}</Text>
         <Text>{language==='en'?'Delivery person 90%':'डिलीवरी बॉय 90%'}: {money(totals.deliveryPerson)}</Text>
         <Text>{language==='en'?'BILJEO delivery 10%':'BILJEO डिलीवरी 10%'}: {money(totals.deliveryPlatform)}</Text>
         <Text style={styles.editLabel}>{language==='en'?'Record commission payment received':'कमीशन भुगतान जमा करें'}</Text>
@@ -3352,7 +3352,7 @@ return (
     {businessData.entries.map(entry=><View style={styles.card} key={entry.id}>
       <Text style={styles.item}>{entry.entry_type==='delivery'?(language==='en'?'Delivery':'डिलीवरी'):entry.entry_type==='app_fee'?(language==='en'?'App fee':'ऐप फीस'):(language==='en'?'Shop sale':'दुकान बिक्री')} · {money(entry.gross_amount)}</Text>
       <Text>{language==='en'?'Date':'तारीख'}: {entry.entry_date?new Date(entry.entry_date).toLocaleString():'-'}</Text>
-      {entry.entry_type==='delivery'?<Text>{language==='en'?'Delivery person':'डिलीवरी बॉय'}: {money(entry.delivery_person_amount)} | BILJEO: {money(entry.delivery_platform_amount)}</Text>:entry.entry_type==='app_fee'?<Text>{language==='en'?'BILJEO app fee':'BILJEO ऐप फीस'}: {money(entry.app_fee_amount??entry.gross_amount)}</Text>:<Text>{language==='en'?'Shopkeeper':'दुकानदार'}: {money(entry.shopkeeper_amount)} | BILJEO: {money(entry.platform_amount)}</Text>}
+      {entry.entry_type==='delivery'?<Text>{language==='en'?'Delivery person':'डिलीवरी बॉय'}: {money(entry.delivery_person_amount)} | BILJEO: {money(entry.delivery_platform_amount)}{Number(entry.weight_surcharge_amount||0)>0? ` | ${language==='en'?'Weight surcharge':'वजन शुल्क'}: ${money(entry.weight_surcharge_amount)}`:''}</Text>:entry.entry_type==='app_fee'?<Text>{language==='en'?'BILJEO app fee':'BILJEO ऐप फीस'}: {money(entry.app_fee_amount??entry.gross_amount)}</Text>:<Text>{language==='en'?'Shopkeeper':'दुकानदार'}: {money(entry.shopkeeper_amount)} | BILJEO: {money(entry.platform_amount)}</Text>}
     </View>)}
     {button(language==='en'?'Refresh accounts':'हिसाब रिफ्रेश करें',()=>loadBusinessSummary(),false,businessLoading)}
     {button(language==='en'?'Back to Admin Panel':'एडमिन पैनल पर वापस जाएँ',()=>setScreen('admin'),true)}
