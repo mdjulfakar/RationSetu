@@ -1000,6 +1000,28 @@ function changeQuantity(id, difference) {
     setScreen('addAddress');
   }
 
+  async function deleteSavedAddress(item) {
+    if (!item?.id || String(item.id) === String(selectedAddressId)) {
+      Alert.alert(language === 'en' ? 'Current address protected' : 'वर्तमान पता सुरक्षित है',
+        language === 'en' ? 'The current address cannot be deleted.' : 'वर्तमान पते को डिलीट नहीं किया जा सकता।');
+      return;
+    }
+    try {
+      const result = await apiRequest('/api/device/addresses/' + encodeURIComponent(item.id), {
+        method: 'DELETE', headers: {'x-device-id': deviceId},
+      });
+      if (!result.success) throw new Error(result.message || 'पता डिलीट नहीं हुआ।');
+      const nextAddresses = savedAddresses.filter(entry => String(entry.id) !== String(item.id));
+      setSavedAddresses(nextAddresses);
+      const profileText = await AsyncStorage.getItem(PROFILE_KEY);
+      const profile = profileText ? JSON.parse(profileText) : {};
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify({...profile, addresses: nextAddresses}));
+      Alert.alert(t('success'), language === 'en' ? 'Address deleted.' : 'पता डिलीट हो गया।');
+    } catch (error) {
+      Alert.alert(language === 'en' ? 'Delete failed' : 'डिलीट नहीं हुआ', error.message);
+    }
+  }
+
   async function selectSavedAddress(addressId) {
     setSelectedAddressId(addressId);
     const chosen = savedAddresses.find(item => item.id === addressId);
@@ -2486,30 +2508,42 @@ return (
     {screen === 'profile' && (
       <ScrollView style={styles.body}>
         <Text style={styles.title}>{language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}</Text>
-        <View style={styles.card}>
-          <Text style={styles.item}>{language === 'en' ? 'Name' : 'नाम'}: {profileName || '-'}</Text>
-          <View style={styles.dividerLine} />
-          <Text style={styles.item}>{language === 'en' ? 'Mobile' : 'मोबाइल'}: {profilePhone || '-'}</Text>
-          <View style={styles.dividerLine} />
-          <Text style={styles.item}>{language === 'en' ? 'Saved delivery address' : 'सेव डिलीवरी पता'}</Text>
-          <Text>{savedAddresses.find(item => String(item.id) === String(selectedAddressId))?.address || profileAddress || '-'}</Text>
-          <View style={styles.dividerLine} />
-          <Text style={styles.item}>PIN: {savedAddresses.find(item => String(item.id) === String(selectedAddressId))?.pinCode || profilePinCode || '-'}</Text>
-          <Text style={styles.muted}>{savedAddresses.find(item => String(item.id) === String(selectedAddressId))?.customer_lat != null ? (language === 'en' ? 'GPS saved' : 'GPS सेव है') : (language === 'en' ? 'GPS not saved yet' : 'GPS अभी सेव नहीं है')}</Text>
-        </View>
-        {button(language === 'en' ? 'Edit Profile Details' : 'प्रोफाइल की जानकारी बदलें', () => setScreen('customerDetails'))}
-        {button(language === 'en' ? 'Manage Saved Addresses' : 'सेव किए गए पते देखें', () => setScreen('addresses'))}
-        <TouchableOpacity style={[styles.row, {justifyContent:'space-between'}]} onPress={() => setScreen('settings')} accessibilityRole="button">
-          <Text style={styles.item}>{language === 'en' ? 'Settings' : 'सेटिंग्स'}</Text><Text style={styles.item}>›</Text>
-        </TouchableOpacity>
+
+        <Text style={styles.title}>{language === 'en' ? 'Account and Personal Information' : 'खाता और व्यक्तिगत जानकारी'}</Text>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('customerDetails')}><Text style={styles.item}>{language === 'en' ? 'My Personal Information' : 'मेरी व्यक्तिगत जानकारी'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('currentAddress')}><Text style={styles.item}>{language === 'en' ? 'My Current Address' : 'मेरा वर्तमान पता'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('addresses')}><Text style={styles.item}>{language === 'en' ? 'My Other Addresses' : 'मेरे दूसरे पते'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => { setOrdersReturnScreen('profile'); setScreen('myorders'); }}><Text style={styles.item}>{language === 'en' ? 'My Orders' : 'मेरे ऑर्डर'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('paymentInfo')}><Text style={styles.item}>{language === 'en' ? 'Payment Information' : 'भुगतान की जानकारी'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+
+        <Text style={styles.title}>{language === 'en' ? 'Customer Support' : 'ग्राहक सहायता'}</Text>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('customerCare')}><Text style={styles.item}>{language === 'en' ? 'Customer Care' : 'कस्टमर केयर'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('contactSupport')}><Text style={styles.item}>{language === 'en' ? 'Contact Support' : 'सहायता से संपर्क करें'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('complaints')}><Text style={styles.item}>{language === 'en' ? 'Register a Complaint' : 'शिकायत दर्ज करें'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('faq')}><Text style={styles.item}>{language === 'en' ? 'Help / FAQ' : 'मदद / सामान्य सवाल'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+
+        <Text style={styles.title}>{language === 'en' ? 'App Settings' : 'ऐप सेटिंग'}</Text>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('languageSettings')}><Text style={styles.item}>{language === 'en' ? 'Choose Language' : 'भाषा चुनें'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('notificationsSettings')}><Text style={styles.item}>{language === 'en' ? 'Notification Settings' : 'नोटिफिकेशन सेटिंग'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('locationSettings')}><Text style={styles.item}>{language === 'en' ? 'Location and GPS Settings' : 'लोकेशन और GPS सेटिंग'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+
+        <Text style={styles.title}>{language === 'en' ? 'Legal Information' : 'कानूनी जानकारी'}</Text>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('privacy')}><Text style={styles.item}>{language === 'en' ? 'Privacy Policy' : 'प्राइवेसी पॉलिसी'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('terms')}><Text style={styles.item}>{language === 'en' ? 'Terms and Conditions' : 'नियम और शर्तें'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('refundPolicy')}><Text style={styles.item}>{language === 'en' ? 'Refund and Cancellation Policy' : 'रिफंड और कैंसिलेशन पॉलिसी'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={() => setScreen('about')}><Text style={styles.item}>{language === 'en' ? 'About BILJEO' : 'BILJEO के बारे में'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+
+        <Text style={styles.title}>{language === 'en' ? 'Account' : 'खाता'}</Text>
+        <TouchableOpacity style={styles.row} onPress={() => Alert.alert(language === 'en' ? 'Logout' : 'लॉगआउट', language === 'en' ? 'Do you want to log out?' : 'क्या आप लॉगआउट करना चाहते हैं?', [{text: language === 'en' ? 'Cancel' : 'रद्द करें', style:'cancel'}, {text: language === 'en' ? 'Logout' : 'लॉगआउट', style:'destructive', onPress: logoutCustomer}])}><Text style={{color:'#b42318',fontWeight:'bold'}}>{language === 'en' ? 'Logout' : 'लॉगआउट'}</Text><Text style={{color:'#b42318',fontWeight:'bold'}}>›</Text></TouchableOpacity>
       </ScrollView>
     )}
 
-    {['settings', 'customerDetails', 'addresses', 'addAddress', 'support', 'about', 'languageSettings', 'locationSettings', 'notificationsSettings', 'privacy', 'terms', 'paymentInfo', 'customerCare', 'contactSupport', 'complaints', 'faq', 'privacySecurity', 'refundPolicy'].includes(screen) && (
+    {['settings', 'currentAddress', 'customerDetails', 'addresses', 'addAddress', 'support', 'about', 'languageSettings', 'locationSettings', 'notificationsSettings', 'privacy', 'terms', 'paymentInfo', 'customerCare', 'contactSupport', 'complaints', 'faq', 'privacySecurity', 'refundPolicy'].includes(screen) && (
       <ScrollView style={styles.body}>
         <Text style={styles.title}>{
           ({
             settings: language === 'en' ? 'Settings' : 'सेटिंग्स',
+            currentAddress: language === 'en' ? 'My Current Address' : 'मेरा वर्तमान पता',
             customerDetails: language === 'en' ? 'My Profile' : 'मेरी प्रोफाइल',
             addresses: language === 'en' ? 'My Saved Addresses' : 'मेरे सेव किए गए पते',
             addAddress: language === 'en' ? 'Add New Address' : 'नया पता जोड़ें',
@@ -2557,6 +2591,17 @@ return (
             <Text style={styles.title}>{language === 'en' ? 'Account' : 'खाता'}</Text>
             <TouchableOpacity style={styles.row} onPress={() => Alert.alert(language === 'en' ? 'Logout' : 'लॉगआउट', language === 'en' ? 'Do you want to log out?' : 'क्या आप लॉगआउट करना चाहते हैं?', [{text: language === 'en' ? 'Cancel' : 'रद्द करें', style:'cancel'}, {text: language === 'en' ? 'Logout' : 'लॉगआउट', style:'destructive', onPress: logoutCustomer}])}><Text style={{color:'#b42318',fontWeight:'bold'}}>{language === 'en' ? 'Logout' : 'लॉगआउट'}</Text><Text style={{color:'#b42318',fontWeight:'bold'}}>›</Text></TouchableOpacity>
           </>
+        )}
+
+        {screen === 'currentAddress' && (
+          <View style={styles.card}>
+            <Text style={styles.item}>{language === 'en' ? 'Protected current delivery address' : 'सुरक्षित वर्तमान डिलीवरी पता'}</Text>
+            <Text>{savedAddresses.find(item => String(item.id) === String(selectedAddressId))?.address || profileAddress || (language === 'en' ? 'No current address saved.' : 'वर्तमान पता सेव नहीं है।')}</Text>
+            <Text style={styles.muted}>PIN: {savedAddresses.find(item => String(item.id) === String(selectedAddressId))?.pinCode || profilePinCode || '-'}</Text>
+            <Text style={styles.muted}>{language === 'en' ? 'This current address cannot be deleted from the address list.' : 'इस वर्तमान पते को दूसरे पतों की सूची से डिलीट नहीं किया जा सकता।'}</Text>
+            {button(language === 'en' ? 'Edit Current Address' : 'वर्तमान पता एडिट करें', () => setScreen('customerDetails'), true)}
+            {button(language === 'en' ? 'Manage Other Addresses' : 'दूसरे पते मैनेज करें', () => setScreen('addresses'))}
+          </View>
         )}
 
         {screen === 'customerDetails' && (
@@ -2693,7 +2738,7 @@ return (
           {language === 'en' ? 'Choose the address to use for the next order.' : 'अगले ऑर्डर के लिए अपना सेव किया हुआ पता चुनें।'}
         </Text>
         {button(language === 'en' ? 'Add New Address' : 'नया पता जोड़ें', startNewAddress, true)}
-        {savedAddresses.map(item => (
+        {savedAddresses.filter(item => String(item.id) !== String(selectedAddressId)).map(item => (
           <View key={item.id} style={[styles.card, selectedAddressId === item.id && styles.selectedLanguage]}>
             <TouchableOpacity onPress={() => selectSavedAddress(item.id)}>
               <Text style={styles.item}>{item.label || (language === 'en' ? 'Saved address' : 'सेव पता')}</Text>
@@ -2702,6 +2747,12 @@ return (
               {selectedAddressId === item.id ? <Text style={styles.statusText}>✓ {language === 'en' ? 'Selected' : 'चुना गया'}</Text> : null}
             </TouchableOpacity>
             {button(language === 'en' ? 'Edit Address' : 'पता एडिट करें', () => openAddressEditor(item))}
+            {button(language === 'en' ? 'Delete Address' : 'पता डिलीट करें', () => {
+              Alert.alert(language === 'en' ? 'Delete address' : 'पता डिलीट करें',
+                language === 'en' ? 'Delete this saved address?' : 'क्या यह सेव किया हुआ पता डिलीट करना चाहते हैं?',
+                [{text: language === 'en' ? 'Cancel' : 'रद्द करें', style: 'cancel'},
+                 {text: language === 'en' ? 'Delete' : 'डिलीट करें', style: 'destructive', onPress: () => deleteSavedAddress(item)}]);
+            })}
             {button(language === 'en' ? 'Save GPS for this address' : 'इस पते की GPS लोकेशन सेव करें', async () => {
               try {
                 const cleanPhone = profilePhone.replace(/\D/g, '');
@@ -2945,7 +2996,7 @@ return (
         </View>
           </>
         )}
-        {button(screen === 'settings' ? (language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ') : screen === 'addAddress' ? (language === 'en' ? 'Back to Addresses' : 'पते पर वापस जाएँ') : (language === 'en' ? 'Back to Settings' : 'सेटिंग्स पर वापस जाएँ'), () => setScreen(screen === 'settings' ? 'profile' : screen === 'addAddress' ? 'addresses' : 'settings'))}
+        {button(screen === 'addAddress' ? (language === 'en' ? 'Back to Other Addresses' : 'दूसरे पतों पर वापस जाएँ') : (language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ'), () => setScreen(screen === 'addAddress' ? 'addresses' : 'profile'))}
       </ScrollView>
     )}
 
@@ -3021,8 +3072,8 @@ return (
           <Text style={styles.muted}>{t('noOrderForPhone')}</Text>
         )}
 
-        {ordersReturnScreen === 'settings'
-          ? button(language === 'en' ? 'Back to Settings' : 'सेटिंग्स पर वापस जाएँ', () => { setOrdersReturnScreen('home'); setScreen('settings'); }, true)
+        {ordersReturnScreen === 'profile'
+          ? button(language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ', () => { setOrdersReturnScreen('home'); setScreen('profile'); }, true)
           : button(t('goHome'), () => setScreen('home'), true)}
            </ScrollView>
     )}
