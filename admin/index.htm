@@ -176,26 +176,41 @@ button.gray{background:#667085}
 
 <section id="accountsTab" class="hidden">
 <div class="box">
-<h2>पूरा हिसाब-किताब</h2>
-<p class="muted">ऑर्डर का सारांश मौजूदा Admin Orders API से आता है। Shop-wise बँटवारा तभी सही होगा जब हर ऑर्डर में shop_id और item-wise product amount दर्ज हो।</p>
-<div class="row"><button id="refreshAccounts">हिसाब रिफ्रेश करें</button></div>
-<div id="accountSummary" class="muted">लोड होने की प्रतीक्षा…</div>
+<h2>पूरा हिसाब-किताब — BILJEO Ledger</h2>
+<p class="muted">यह हिसाब Delivered ऑर्डरों के सर्वर Ledger से आता है। ग्राहक के रेट, बिल या ऑर्डर में कोई बदलाव नहीं होता। Cancelled ऑर्डर पर कोई कमाई नहीं जोड़ी जाती।</p>
+<div class="row">
+<button id="refreshAccounts">हिसाब रिफ्रेश करें</button>
+</div>
+<div id="accountSummary" class="muted">सर्वर से हिसाब लोड होने की प्रतीक्षा…</div>
+<hr>
+<h3>पुराने Delivered ऑर्डर — दुकान की पुष्टि बाकी</h3>
+<p class="muted">पुराने रिकॉर्ड में दुकान की पुष्टि जरूरी हो सकती है। सही दुकान चुनकर सेव करें; इससे उस ऑर्डर का Ledger उसी दुकान से जुड़ेगा।</p>
 <div id="accountOrders"></div>
+<hr>
 <h3>Cancelled ऑर्डर और कारण</h3>
 <div id="cancelledOrders"></div>
 <hr>
-<h3>दुकानवार बकाया</h3>
-<div id="shopAccounts"><p class="muted">दुकानवार हिसाब लोड हो रहा है…</p></div>
+<h3>दुकानवार कमीशन, भुगतान और बकाया</h3>
+<div id="shopAccounts"><p class="muted">दुकानवार Ledger लोड हो रहा है…</p></div>
 <hr>
-<h3>दुकान को भुगतान दर्ज करें (Supabase सर्वर पर)</h3>
+<h3>दुकान के कमीशन का भुगतान दर्ज करें</h3>
+<p class="muted">भुगतान केवल चुनी हुई दुकान के 3% कमीशन बकाये से घटेगा। बाकी से अधिक भुगतान सर्वर स्वीकार नहीं करेगा। एक दुकान का अग्रिम दूसरी दुकान में नहीं जुड़ेगा।</p>
 <label>दुकान</label><select id="paymentShop"><option value="">दुकान चुनें</option></select>
-<label>भुगतान राशि (₹)</label><input id="paymentAmount" type="number" min="0.01" step="0.01">
-<label>भुगतान नोट / रेफरेंस</label><input id="paymentNote" placeholder="जैसे UPI / Cash">
+<label>भुगतान राशि (₹)</label><input id="paymentAmount" type="number" min="0.01" step="0.01" placeholder="0.00">
+<label>भुगतान नोट / रेफरेंस</label><input id="paymentNote" maxlength="500" placeholder="जैसे UPI / Cash / तारीख">
 <button id="savePayment">भुगतान दर्ज करें</button>
-<h3>भुगतान इतिहास</h3>
-<div id="paymentsList" class="muted"></div>
-<div class="msg" id="accountsMsg"></div>
-</div></section>
+<div id="accountsMsg" class="msg" role="status" aria-live="polite"></div>
+<h3>दुकानों के भुगतान का इतिहास</h3>
+<div id="paymentsList" class="muted">भुगतान इतिहास लोड हो रहा है…</div>
+<hr>
+<h3>हिसाब-किताब के लिए दुकान जोड़ें</h3>
+<p class="muted">ये दुकानें Ledger में उपयोग होंगी। दुकान जोड़ने से ग्राहक ऐप के उत्पाद या कीमतें नहीं बदलेंगी।</p>
+<label>दुकान का नाम</label><input id="ledgerNewShopName" maxlength="120" placeholder="दुकान का नाम">
+<label>दुकान का पता</label><input id="ledgerNewShopAddress" maxlength="300" placeholder="पूरा पता">
+<button id="ledgerAddShop">नई दुकान जोड़ें</button>
+<div id="ledgerShopMsg" class="msg" role="status" aria-live="polite"></div>
+</div>
+</section>
 
 <section id="shopTab" class="hidden">
 <div class="box">
@@ -963,198 +978,218 @@ $('refreshOffers').onclick=loadOffers;
 const SHOP_KEY='rs_web_admin_shops_v1';
 const readLocal=(key)=>{try{return JSON.parse(localStorage.getItem(key)||'[]')}catch{return []}};
 let serverShops=[];
-let accountingOrders=[];
-let accountingPayments=[];
-async function loadShops(){
- $('shopsMsg').textContent='सर्वर से दुकान सूची लोड हो रही है…';
- try{
-  let d=await api('/api/admin/shops',{headers:headers()});
-  serverShops=d.shops||[];
-  const legacy=readLocal(SHOP_KEY);
-  if(serverShops.length===0 && legacy.length){
-   for(const s of legacy){
-    try{await api('/api/admin/shops',{method:'POST',headers:headers(),body:JSON.stringify({name:s.name,address:s.address||''})});}
-    catch(e){if(!/पहले से मौजूद/.test(e.message))throw e;}
-   }
-   d=await api('/api/admin/shops',{headers:headers()});
-   serverShops=d.shops||[];
-   localStorage.removeItem(SHOP_KEY);
-  }
-  $('shopsList').innerHTML=serverShops.length?serverShops.map(s=>`
-   <article class="product"><div class="product-info"><b>${esc(s.name)}</b><p>${esc(s.address||'पता नहीं दिया')}</p>
-   <button class="danger" onclick="removeServerShop('${encodeURIComponent(s.id)}')">हटाएँ</button></div></article>`).join(''):'<p class="muted">अभी दुकानें नहीं जोड़ी गई हैं।</p>';
-  $('shopsMsg').textContent='दुकान सूची Supabase सर्वर पर सेव है; दूसरे ब्राउज़र और मोबाइल से भी मिलेगी।';
-  $('shopsMsg').className='msg good';
- }catch(e){
-  $('shopsMsg').textContent='दुकान सूची सर्वर से नहीं आई: '+e.message;
-  $('shopsMsg').className='msg';
- }
-}
-window.removeServerShop=async encodedId=>{
- if(!confirm('इस दुकान को सूची से हटाना है?'))return;
- try{
-  await api('/api/admin/shops/'+decodeURIComponent(encodedId),{method:'DELETE',headers:headers()});
-  await loadShops();
- }catch(e){$('shopsMsg').textContent='दुकान नहीं हटाई गई: '+e.message;}
-};
-$('addShopBtn').onclick=async()=>{
- const name=$('newShopName').value.trim(),address=$('newShopAddress').value.trim();
- if(!name){$('shopsMsg').textContent='दुकान का नाम लिखें।';return;}
- $('addShopBtn').disabled=true;
- try{
-  await api('/api/admin/shops',{method:'POST',headers:headers(),body:JSON.stringify({name,address})});
-  $('newShopName').value='';$('newShopAddress').value='';
-  await loadShops();
- }catch(e){$('shopsMsg').textContent=e.message;}
- finally{$('addShopBtn').disabled=false;}
-};
-$('refreshShops').onclick=loadShops;
-
-function validMoney(value){
- if(value===null||value===undefined||String(value).trim()==='')return null;
- const n=Number(value);
- return Number.isFinite(n)&&n>=0?n:null;
-}
-function orderItemSubtotal(o){
- const direct=validMoney(o.item_subtotal);
- if(direct!==null)return direct;
- if(!Array.isArray(o.items))return null;
- let sum=0,found=false;
- for(const it of o.items){
-  if(!it||typeof it!=='object')continue;
-  const qty=validMoney(it.qty??it.quantity??1);
-  const line=validMoney(it.total_price)??validMoney(it.subtotal);
-  const unit=validMoney(it.price)??validMoney(it.unit_price)??validMoney(it.product_price);
-  if(line!==null){sum+=line;found=true;}
-  else if(unit!==null&&qty!==null&&qty>0){sum+=unit*qty;found=true;}
- }
- return found?sum:null;
-}
+let ledgerShops=[];
+let ledgerOrders=[];
+let ledgerData=null;
 const money2=n=>'₹'+Number(n||0).toFixed(2);
-function shopName(id){const s=serverShops.find(x=>String(x.id)===String(id));return s?s.name:'दुकान नहीं चुनी';}
+const ledgerShopName=id=>{
+ const shop=ledgerShops.find(s=>String(s.id)===String(id));
+ return shop?shop.name:'दुकान नहीं मिली';
+};
+const ledgerDate=value=>{
+ if(!value)return 'तारीख उपलब्ध नहीं';
+ const d=new Date(value);
+ return Number.isNaN(d.getTime())?String(value):d.toLocaleString('hi-IN');
+};
+const ledgerEntryDay=item=>String(item.entry_date||item.created_at||'').slice(0,10);
+const sumLedger=(rows,key)=>rows.reduce((sum,row)=>sum+Number(row[key]||0),0);
+
 async function loadAccounts(){
- $('accountsMsg').textContent='सर्वर से ऑर्डर, दुकान और भुगतान लोड हो रहे हैं…';
+ $('accountsMsg').textContent='नया Ledger और ऑर्डर सर्वर से लोड हो रहे हैं…';
+ $('accountsMsg').className='msg';
  try{
-  const [od,sd,pd]=await Promise.all([
-   api('/api/admin/orders',{headers:headers()}),
-   api('/api/admin/shops',{headers:headers()}),
-   api('/api/admin/shop-payments',{headers:headers()})
+  const [summary,orderData]=await Promise.all([
+   api('/api/admin/business/summary',{headers:headers()}),
+   api('/api/admin/orders',{headers:headers()})
   ]);
-  accountingOrders=od.orders||[];
-  serverShops=sd.shops||[];
-  accountingPayments=pd.payments||[];
-  const delivered=accountingOrders.filter(o=>String(o.status||'').toLowerCase()==='delivered');
-  const cancelled=accountingOrders.filter(o=>String(o.status||'').toLowerCase()==='cancelled');
-  const assigned=delivered.filter(o=>o.shop_id);
-  const unassigned=delivered.filter(o=>!o.shop_id);
-  const knownAssigned=assigned.filter(o=>orderItemSubtotal(o)!==null);
-  const unknownAssigned=assigned.length-knownAssigned.length;
-  const productSales=knownAssigned.reduce((sum,o)=>sum+orderItemSubtotal(o),0);
-  const productShare=productSales*.03;
-  const deliveryShare=delivered.reduce((sum,o)=>sum+Math.max(0,Number(o.delivery_charge)||0)*.10,0);
-  $('accountSummary').innerHTML=`
-   <p><b>कुल ऑर्डर:</b> ${accountingOrders.length}</p>
-   <p><b>Delivered:</b> ${delivered.length} | <b>Cancelled:</b> ${cancelled.length}</p>
-   <p><b>दुकान से जुड़े Delivered ऑर्डर:</b> ${assigned.length} | <b>दुकान चुनना बाकी:</b> ${unassigned.length}</p>
-   <p><b>जिन जुड़े ऑर्डरों की उत्पाद रकम उपलब्ध है:</b> ${money2(productSales)} (${knownAssigned.length} ऑर्डर)</p>
-   <p><b>दुकानों से ज्ञात 3% हिस्सा:</b> ${money2(productShare)}</p>
-   <p><b>उत्पाद रकम जाँच बाकी:</b> ${unknownAssigned} ऑर्डर</p>
-   <p><b>डिलीवरी चार्ज पर प्लेटफॉर्म का 10% हिस्सा:</b> ${money2(deliveryShare)}</p>
-   <p><b>कुल ज्ञात प्लेटफॉर्म हिस्सा:</b> ${money2(productShare+deliveryShare)}</p>
-   <p class="muted">Cancelled ऑर्डर पर कोई हिस्सा नहीं जोड़ा गया। दुकानवार बकाया में केवल Delivered और दुकान से जुड़े ऑर्डर शामिल हैं। जिन ऑर्डर में दुकान नहीं चुनी गई, उन्हें नीचे जोड़ें।</p>`;
-  renderShopAccounts();
-  renderAccountOrders(delivered);
-  renderCancelledOrders(cancelled);
-  renderPayments();
-  $('accountsMsg').textContent='सर्वर से हिसाब लोड हो गया।';
- }catch(e){$('accountsMsg').textContent='हिसाब लोड नहीं हुआ: '+e.message;}
-}
-function renderShopAccounts(){
- $('shopAccounts').innerHTML=serverShops.length?serverShops.map(s=>{
-  const orders=accountingOrders.filter(o=>String(o.status||'').toLowerCase()==='delivered'&&String(o.shop_id)===String(s.id));
-  const knownOrders=orders.filter(o=>orderItemSubtotal(o)!==null);
-  const unknownCount=orders.length-knownOrders.length;
-  const sales=knownOrders.reduce((sum,o)=>sum+orderItemSubtotal(o),0);
-  const commission=sales*.03;
-  const due=commission;
-  const paid=accountingPayments.filter(p=>String(p.shop_id)===String(s.id)).reduce((sum,p)=>sum+Number(p.amount||0),0);
-  const balance=due-paid;
-  return `<article class="order"><b>${esc(s.name)}</b>
-   <p>Delivered ऑर्डर: ${orders.length}</p>
-   <p>ज्ञात उत्पाद बिक्री: ${money2(sales)} (${knownOrders.length} ऑर्डर)</p>
-   <p>ज्ञात 3% कमीशन: ${money2(commission)}</p>
-   ${unknownCount?'<p class="muted"><b>ध्यान दें:</b> '+unknownCount+' Delivered ऑर्डर की उत्पाद रकम उपलब्ध नहीं है; अंतिम बकाया के लिए उनकी रकम जाँचें।</p>':''}
-   <p>कुल दुकान से देय: ${money2(due)}</p>
-   <p>दुकान से दर्ज भुगतान: ${money2(paid)}</p>
-   <p><b>${balance>=0?'दुकान से लेना बाकी':'अग्रिम जमा'}: ${money2(Math.abs(balance))}</b></p>
-   <p class="muted">${balance<0?'यह जमा राशि अगले Delivered ऑर्डरों के 3% कमीशन में समायोजित होगी।':'भुगतान दर्ज होने पर यह रकम बकाया से घटेगी।'}</p>
-  </article>`;
- }).join(''):'<p class="muted">पहले दुकान मैनेजमेंट में दुकान जोड़ें।</p>';
- const opts='<option value="">दुकान चुनें</option>'+serverShops.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
- $('paymentShop').innerHTML=opts;
-}
-function renderAccountOrders(delivered){
- $('accountOrders').innerHTML=delivered.length?delivered.map(o=>{
-  const value=orderItemSubtotal(o);
-  const opts='<option value="">दुकान चुनें</option>'+serverShops.map(s=>`<option value="${esc(s.id)}" ${String(o.shop_id)===String(s.id)?'selected':''}>${esc(s.name)}</option>`).join('');
-  return `<article class="order"><b>ऑर्डर #${esc(o.id)} — ${esc(o.customer_name||'')}</b>
-   <p>उत्पाद रकम: ${value===null?'मूल्य उपलब्ध नहीं':money2(value)}</p>
-   <p>दुकान: ${esc(o.shop_id?shopName(o.shop_id):'अभी नहीं जोड़ी गई')}</p>
-   <div class="row"><select id="orderShop-${esc(o.id)}">${opts}</select>
-   <button id="assignBtn-${esc(o.id)}" onclick="assignOrderShop('${encodeURIComponent(o.id)}')">दुकान से जोड़ें</button></div>
-   <div class="msg" id="assignMsg-${esc(o.id)}" role="status" aria-live="polite"></div>
-  </article>`;
- }).join(''):'<p class="muted">Delivered ऑर्डर नहीं मिले।</p>';
-}
-window.assignOrderShop=async encodedId=>{
- const id=decodeURIComponent(encodedId);
- const shop_id=$('orderShop-'+id)?.value||'';
- const msg=$('assignMsg-'+id);
- const btn=$('assignBtn-'+id);
- if(!msg)return;
- if(!shop_id){msg.textContent='पहले दुकान चुनें।';msg.className='msg';return;}
- if(btn)btn.disabled=true;
- msg.textContent='दुकान से जोड़ा जा रहा है…';
- msg.className='msg';
- try{
-  const result=await api('/api/admin/orders/'+encodeURIComponent(id)+'/shop',{
-   method:'PATCH',
-   headers:headers(),
-   body:JSON.stringify({shop_id})
+  ledgerData=summary;
+  ledgerShops=summary.shops||[];
+  ledgerOrders=orderData.orders||[];
+
+  const totals=summary.totals||{};
+  const entries=summary.entries||[];
+  const settlements=summary.settlements||[];
+  const biljeoIncome=Number(totals.platform||0)+Number(totals.deliveryPlatform||0)+Number(totals.appFee||0);
+
+  const from=$('accountFromDate')?.value||'';
+  const to=$('accountToDate')?.value||'';
+  if(from&&to&&from>to)throw Error('रिपोर्ट की शुरू तारीख अंतिम तारीख से आगे नहीं हो सकती।');
+  const inRange=entries.filter(e=>{
+   const day=ledgerEntryDay(e);
+   return (!from||day>=from)&&(!to||day<=to);
   });
-  msg.textContent=result.message||'दुकान सफलतापूर्वक जुड़ गई।';
-  msg.className='msg good';
-  await loadAccounts();
+  const period={
+   shopGross:sumLedger(inRange.filter(e=>e.entry_type==='shop_sale'),'gross_amount'),
+   shopCommission:sumLedger(inRange.filter(e=>e.entry_type==='shop_sale'),'platform_amount'),
+   deliveryGross:sumLedger(inRange.filter(e=>e.entry_type==='delivery'),'gross_amount'),
+   deliveryPlatform:sumLedger(inRange.filter(e=>e.entry_type==='delivery'),'delivery_platform_amount'),
+   deliveryPerson:sumLedger(inRange.filter(e=>e.entry_type==='delivery'),'delivery_person_amount'),
+   appFee:sumLedger(inRange.filter(e=>e.entry_type==='app_fee'),'app_fee_amount')||
+          sumLedger(inRange.filter(e=>e.entry_type==='app_fee'),'gross_amount')
+  };
+
+  $('accountSummary').innerHTML=
+   '<h3>कुल हिसाब — सभी तारीखें</h3>'+
+   '<p>कुल उत्पाद बिक्री: <b>'+money2(totals.shopGross)+'</b> | दुकानदार का 97%: '+money2(totals.shopkeeper)+'</p>'+
+   '<p>दुकानों से BILJEO का 3% कमीशन: <b>'+money2(totals.platform)+'</b></p>'+
+   '<p>डिलीवरी चार्ज + वजन शुल्क: <b>'+money2(totals.deliveryGross)+'</b></p>'+
+   '<p>डिलीवरी बॉय का 90%: '+money2(totals.deliveryPerson)+' | BILJEO का 10%: <b>'+money2(totals.deliveryPlatform)+'</b></p>'+
+   '<p>अलग ₹5 ऐप फीस की कुल दर्ज आय: <b>'+money2(totals.appFee)+'</b> <span class="muted">(दुकान के 3% से अलग; ग्राहक से दोबारा नहीं ली जाती)</span></p>'+
+   '<p>दुकानों से प्राप्त कमीशन भुगतान: '+money2(totals.platformPaid)+' | बाकी: <b>'+money2(totals.platformOutstanding)+'</b> | अग्रिम: '+money2(totals.platformAdvance)+'</p>'+
+   '<p><b>BILJEO की कुल दर्ज आय: '+money2(biljeoIncome)+'</b> <span class="muted">(3% दुकान कमीशन + 10% डिलीवरी हिस्सा + ऐप फीस; भुगतान प्राप्ति इससे अलग दिखाई गई है)</span></p>'+
+   '<hr><h3>चुनी अवधि की रिपोर्ट</h3>'+
+   '<p>'+(from||to?'अवधि: '+esc(from||'शुरू से')+' से '+esc(to||'आज तक'):'सभी तारीखें')+'</p>'+
+   '<p>उत्पाद बिक्री: '+money2(period.shopGross)+' | BILJEO 3%: '+money2(period.shopCommission)+'</p>'+
+   '<p>डिलीवरी + वजन शुल्क: '+money2(period.deliveryGross)+' | डिलीवरी बॉय 90%: '+money2(period.deliveryPerson)+' | BILJEO 10%: '+money2(period.deliveryPlatform)+'</p>'+
+   '<p>अलग ऐप फीस: '+money2(period.appFee)+' | Ledger रिकॉर्ड: '+inRange.length+'</p>'+
+   '<p class="muted">दुकान का बाकी/अग्रिम हमेशा सभी तारीखों के कुल Ledger और कुल भुगतान से निकाला गया है; तारीख फ़िल्टर केवल अवधि रिपोर्ट को बदलता है। Cancelled ऑर्डर इस Ledger में शामिल नहीं हैं।</p>';
+
+  renderShopAccounts(summary);
+  const delivered=ledgerOrders.filter(o=>String(o.status||'').toLowerCase()==='delivered');
+  const cancelled=ledgerOrders.filter(o=>String(o.status||'').toLowerCase()==='cancelled');
+  renderAccountOrders(delivered,summary.orderLinks||[]);
+  renderCancelledOrders(cancelled);
+  renderLedgerPayments(settlements);
+  $('accountsMsg').textContent='नया Ledger सर्वर से लोड हो गया।';
+  $('accountsMsg').className='msg good';
  }catch(e){
-  msg.textContent='सेव नहीं हुआ: '+e.message;
-  msg.className='msg';
- }finally{
-  if(btn)btn.disabled=false;
+  $('accountsMsg').textContent='नया Ledger लोड नहीं हुआ: '+e.message+' — सर्वर पर matching Ledger API और Supabase migration उपलब्ध होना जरूरी है।';
+  $('accountsMsg').className='msg';
+ }
+}
+
+function renderShopAccounts(summary){
+ const totals=summary.shopTotals||{};
+ $('shopAccounts').innerHTML=ledgerShops.length?ledgerShops.map(shop=>{
+  const s=totals[shop.id]||{};
+  const due=Number(s.platform||0),paid=Number(s.platformPaid||0);
+  const outstanding=Number(s.platformOutstanding??Math.max(0,due-paid));
+  const advance=Number(s.platformAdvance??Math.max(0,paid-due));
+  return '<article class="order"><b>'+esc(shop.name)+'</b>'+
+   '<p class="muted">'+esc(shop.address||'पता दर्ज नहीं')+' | '+(shop.is_active?'सक्रिय':'बंद')+'</p>'+
+   '<p>उत्पाद बिक्री: '+money2(s.shopGross)+' | दुकानदार 97%: '+money2(s.shopkeeper)+'</p>'+
+   '<p><b>BILJEO का 3% कमीशन: '+money2(due)+'</b></p>'+
+   '<p>प्राप्त भुगतान: '+money2(paid)+' | <b>बाकी: '+money2(outstanding)+'</b> | अग्रिम: '+money2(advance)+'</p>'+
+   '<p>इस दुकान से जुड़े डिलीवरी चार्ज + वजन शुल्क: '+money2(s.deliveryGross)+'</p>'+
+   '<p>डिलीवरी बॉय 90%: '+money2(s.deliveryPerson)+' | BILJEO 10%: '+money2(s.deliveryPlatform)+'</p>'+
+   '<p>अलग ऐप फीस: '+money2(s.appFee)+' <span class="muted">(दुकान के कमीशन में शामिल नहीं)</span></p>'+
+   '</article>';
+ }).join(''):'<p class="muted">अभी Ledger में कोई दुकान नहीं है। नीचे से दुकान जोड़ें।</p>';
+
+ const active=ledgerShops.filter(s=>s.is_active);
+ $('paymentShop').innerHTML='<option value="">दुकान चुनें</option>'+active.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('');
+ $('paymentShop').disabled=!active.length;
+ $('savePayment').disabled=!active.length;
+}
+
+function renderAccountOrders(delivered,links){
+ const linkByOrder=new Map((links||[]).map(x=>[String(x.order_id),x]));
+ const needsReview=delivered.filter(order=>{
+  const link=linkByOrder.get(String(order.id));
+  return !link||!['manual','single_shop_auto'].includes(String(link.assignment_source||'legacy'));
+ });
+ $('accountOrders').innerHTML=needsReview.length?needsReview.map(order=>{
+  const link=linkByOrder.get(String(order.id));
+  const options='<option value="">दुकान चुनें</option>'+ledgerShops.filter(s=>s.is_active).map(s=>
+   '<option value="'+esc(s.id)+'" '+(link&&String(link.shop_id)===String(s.id)?'selected':'')+'>'+esc(s.name)+'</option>'
+  ).join('');
+  const source=link?String(link.assignment_source||'legacy'):'अभी दुकान नहीं जुड़ी';
+  return '<article class="order"><b>ऑर्डर #'+esc(order.id)+' — '+esc(order.customer_name||'')+'</b>'+
+   '<p>ऑर्डर तारीख: '+esc(ledgerDate(order.created_at))+'</p>'+
+   '<p>उत्पाद रकम: '+money2(order.item_subtotal)+' | डिलीवरी चार्ज: '+money2(order.delivery_charge)+' | वजन शुल्क: '+money2(order.weight_surcharge??order.weight_surcharge_amount)+'</p>'+
+   '<p>ऐप फीस: '+money2(order.app_fee)+' | वर्तमान दुकान: '+esc(link?ledgerShopName(link.shop_id):'नहीं चुनी गई')+'</p>'+
+   '<p class="muted">दुकान रिकॉर्ड: '+esc(source)+' — सही दुकान की पुष्टि करें।</p>'+
+   '<div class="row"><select id="ledgerOrderShop-'+esc(order.id)+'">'+options+'</select>'+
+   '<button id="ledgerAssignBtn-'+esc(order.id)+'" onclick="assignLedgerOrderShop(\''+encodeURIComponent(order.id)+'\')">दुकान की पुष्टि करें</button></div>'+
+   '<div class="msg" id="ledgerAssignMsg-'+esc(order.id)+'" role="status" aria-live="polite"></div></article>';
+ }).join(''):'<p class="good">सभी Delivered ऑर्डरों की दुकान Ledger में पुष्टि हो चुकी है।</p>';
+}
+
+window.assignLedgerOrderShop=async encodedId=>{
+ const id=decodeURIComponent(encodedId);
+ const shop_id=$('ledgerOrderShop-'+id)?.value||'';
+ const msg=$('ledgerAssignMsg-'+id),button=$('ledgerAssignBtn-'+id);
+ if(!shop_id){if(msg)msg.textContent='पहले सही दुकान चुनें।';return;}
+ if(button)button.disabled=true;
+ if(msg)msg.textContent='दुकान और पुराने ऑर्डर का Ledger जोड़ा जा रहा है…';
+ try{
+  await api('/api/admin/business/orders/'+encodeURIComponent(id)+'/shop',{
+   method:'PATCH',headers:headers(),body:JSON.stringify({shop_id})
+  });
+  await loadAccounts();
+  $('accountsMsg').textContent='दुकान की पुष्टि और उपलब्ध पुराने Ledger रिकॉर्ड अपडेट हो गए।';
+  $('accountsMsg').className='msg good';
+ }catch(e){
+  if(msg)msg.textContent='सेव नहीं हुआ: '+e.message;
+  if(button)button.disabled=false;
  }
 };
+
 function renderCancelledOrders(orders){
- $('cancelledOrders').innerHTML=orders.length?orders.map(o=>{
-  const reason=o.cancellation_reason||o.cancel_reason||o.cancellationReason||'रिकॉर्ड में कारण दर्ज नहीं है';
-  return `<article class="order"><b>ऑर्डर #${esc(o.id)} — ${esc(o.customer_name||'')}</b>
-   <p>स्थिति: Cancelled</p><p>कारण: ${esc(reason)}</p>
-   <p class="muted">रद्द ऑर्डर पर दुकान कमीशन नहीं जोड़ा गया।</p></article>`;
+ $('cancelledOrders').innerHTML=orders.length?orders.map(order=>{
+  const reason=order.cancellation_reason||order.cancel_reason||order.cancellationReason||'रिकॉर्ड में कारण दर्ज नहीं है';
+  return '<article class="order"><b>ऑर्डर #'+esc(order.id)+' — '+esc(order.customer_name||'')+'</b>'+
+   '<p>रद्द तारीख: '+esc(ledgerDate(order.updated_at||order.created_at))+'</p>'+
+   '<p>कारण: '+esc(reason)+'</p><p class="muted">इस ऑर्डर पर कोई कमीशन या डिलीवरी कमाई नहीं जोड़ी गई।</p></article>';
  }).join(''):'<p class="muted">कोई Cancelled ऑर्डर नहीं है।</p>';
 }
-function renderPayments(){
- $('paymentsList').innerHTML=accountingPayments.length?accountingPayments.map(p=>`<p>${esc(shopName(p.shop_id))} — ${money2(p.amount)} — ${esc(p.note||'')} <span class="muted">${esc(new Date(p.paid_at).toLocaleString())}</span></p>`).join(''):'अभी कोई भुगतान प्रविष्टि नहीं।';
+
+function renderLedgerPayments(settlements){
+ $('paymentsList').innerHTML=settlements.length?settlements.map(payment=>
+  '<p>'+esc(ledgerShopName(payment.shop_id))+' — <b>'+money2(payment.amount)+'</b> — '+esc(payment.note||'')+
+  ' <span class="muted">'+esc(ledgerDate(payment.entry_date||payment.created_at||payment.paid_at))+'</span></p>'
+ ).join(''):'अभी कोई भुगतान प्रविष्टि नहीं है।';
 }
+
 $('savePayment').onclick=async()=>{
- const shop_id=$('paymentShop').value,amount=Number($('paymentAmount').value),note=$('paymentNote').value.trim();
- if(!shop_id||!Number.isFinite(amount)||amount<=0){$('accountsMsg').textContent='दुकान और सही भुगतान राशि भरें।';return;}
+ const shop_id=$('paymentShop').value;
+ const amount=Number($('paymentAmount').value);
+ const note=$('paymentNote').value.trim();
+ if(!shop_id||!Number.isFinite(amount)||amount<=0){
+  $('accountsMsg').textContent='दुकान और सही भुगतान राशि भरें।';return;
+ }
  $('savePayment').disabled=true;
+ $('accountsMsg').textContent='भुगतान सर्वर पर दर्ज हो रहा है…';
  try{
-  await api('/api/admin/shop-payments',{method:'POST',headers:headers(),body:JSON.stringify({shop_id,amount,note})});
+  await api('/api/admin/business/settlements',{
+   method:'POST',headers:headers(),body:JSON.stringify({shop_id,amount,note})
+  });
   $('paymentAmount').value='';$('paymentNote').value='';
   await loadAccounts();
-  $('accountsMsg').textContent='भुगतान Supabase सर्वर पर दर्ज हो गया।';
- }catch(e){$('accountsMsg').textContent='भुगतान दर्ज नहीं हुआ: '+e.message;}
- finally{$('savePayment').disabled=false;}
+  $('accountsMsg').textContent='दुकान का भुगतान नए Ledger में दर्ज हो गया।';
+  $('accountsMsg').className='msg good';
+ }catch(e){
+  $('accountsMsg').textContent='भुगतान दर्ज नहीं हुआ: '+e.message;
+  $('accountsMsg').className='msg';
+ }finally{
+  $('savePayment').disabled=false;
+ }
 };
+
+$('ledgerAddShop').onclick=async()=>{
+ const name=$('ledgerNewShopName').value.trim();
+ const address=$('ledgerNewShopAddress').value.trim();
+ if(!name){$('ledgerShopMsg').textContent='दुकान का नाम लिखें।';return;}
+ if(ledgerShops.some(s=>String(s.name||'').trim().toLowerCase()===name.toLowerCase())){
+  $('ledgerShopMsg').textContent='इसी नाम की दुकान Ledger में पहले से मौजूद है।';return;
+ }
+ $('ledgerAddShop').disabled=true;
+ try{
+  await api('/api/admin/business/shops',{
+   method:'POST',headers:headers(),body:JSON.stringify({name,address})
+  });
+  $('ledgerNewShopName').value='';$('ledgerNewShopAddress').value='';
+  await loadAccounts();
+  $('ledgerShopMsg').textContent='दुकान Ledger में जोड़ दी गई।';
+  $('ledgerShopMsg').className='msg good';
+ }catch(e){
+  $('ledgerShopMsg').textContent='दुकान नहीं जुड़ी: '+e.message;
+  $('ledgerShopMsg').className='msg';
+ }finally{
+  $('ledgerAddShop').disabled=false;
+ }
+};
+
 $('refreshAccounts').onclick=loadAccounts;
 
 /* SHOP SETTINGS */
