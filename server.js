@@ -413,14 +413,17 @@ const order = {
     }
 
     try {
-      const { data: defaultShop, error: shopLookupError } = await supabase
+      const { data: activeShops, error: shopLookupError } = await supabase
         .from("rationsetu_business_shops").select("id").eq("is_active", true)
-        .order("shop_number", { ascending: true }).limit(1).maybeSingle();
-      if (!shopLookupError && defaultShop?.id) {
+        .order("shop_number", { ascending: true });
+      if (shopLookupError) throw shopLookupError;
+      // Auto-assign only when exactly one active shop exists. With multiple shops,
+      // Admin must explicitly choose the correct shop before delivery.
+      if (activeShops?.length === 1) {
         const { error: linkError } = await supabase.from("rationsetu_business_order_links")
-          .upsert({ order_id: data.id, shop_id: defaultShop.id }, { onConflict: "order_id" });
-        if (linkError) console.error("Business order link skipped:", linkError.message);
-      } else if (shopLookupError) console.error("Business shop lookup skipped:", shopLookupError.message);
+          .upsert({ order_id: data.id, shop_id: activeShops[0].id, assignment_source: "single_shop_auto" }, { onConflict: "order_id" });
+        if (linkError) throw linkError;
+      }
     } catch (linkError) { console.error("Business order link skipped:", linkError.message); }
 
     const customer_order_token = makeCustomerOrderToken(data.id);
@@ -881,6 +884,27 @@ app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
       .from("orders").select("*").eq("id", req.params.id).maybeSingle();
     if (previousOrderError) return res.status(500).json({ success: false, message: previousOrderError.message });
     if (!previousOrder) return res.status(404).json({ success: false, message: "Order not found" });
+    if (previousOrder.status === "Delivered" && status === "Cancelled") {
+      return res.status(409).json({ success: false, message: "डिलीवर ऑर्डर को सीधे रद्द नहीं किया जा सकता; रिटर्न/रिफंड का अलग समायोजन दर्ज करें।" });
+    }
+    if (previousOrder.status === "Cancelled" && status !== "Cancelled") {
+      return res.status(409).json({ success: false, message: "रद्द ऑर्डर को दोबारा चालू नहीं किया जा सकता।" });
+    }
+
+    let deliveryShopLink = null;
+    if (status === "Delivered" && previousOrder.status !== "Delivered" && previousOrder.status !== "Cancelled") {
+      const { data: link, error: linkError } = await supabase.from("rationsetu_business_order_links")
+        .select("shop_id,assignment_source").eq("order_id", req.params.id).maybeSingle();
+      if (linkError) return res.status(500).json({ success: false, message: linkError.message });
+      if (!link || !["manual", "single_shop_auto"].includes(link.assignment_source)) {
+        return res.status(409).json({ success: false, code: "SHOP_ASSIGNMENT_REQUIRED", message: "पहले इस ऑर्डर को सही दुकान से जोड़ें, फिर डिलीवर करें।" });
+      }
+      const { data: activeShop, error: activeShopError } = await supabase.from("rationsetu_business_shops")
+        .select("id").eq("id", link.shop_id).eq("is_active", true).maybeSingle();
+      if (activeShopError) return res.status(500).json({ success: false, message: activeShopError.message });
+      if (!activeShop) return res.status(409).json({ success: false, code: "SHOP_INACTIVE", message: "इस ऑर्डर की दुकान बंद है; पहले सक्रिय दुकान चुनें।" });
+      deliveryShopLink = link;
+    }
 
     const { data, error } = await supabase
       .from("orders")
@@ -899,28 +923,36 @@ app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
     let businessLedgerSaved = null;
     if (status === "Delivered" && previousOrder.status !== "Delivered" && previousOrder.status !== "Cancelled") {
       try {
-        const { data: link, error: linkError } = await supabase.from("rationsetu_business_order_links")
-          .select("shop_id").eq("order_id", data.id).maybeSingle();
-        if (linkError) throw linkError;
-        let shopId = link?.shop_id || null;
-        if (!shopId) {
-          const { data: firstShop, error: firstShopError } = await supabase.from("rationsetu_business_shops")
-            .select("id").eq("is_active", true).order("shop_number", { ascending: true }).limit(1).maybeSingle();
-          if (firstShopError) throw firstShopError;
-          shopId = firstShop?.id || null;
+        const shopId = deliveryShopLink?.shop_id;
+        const rows = [];
+        const goods = Number(data.item_subtotal || 0);
+        const delivery = Number(data.delivery_charge || 0);
+        const weightSurcharge = Number(data.weight_surcharge || 0);
+        const deliveryTotal = Number((delivery + weightSurcharge).toFixed(2));
+        const appFee = Number(data.app_fee || 0);
+        const shopkeeperShare = Number((goods * 0.97).toFixed(2));
+        const deliveryPersonShare = Number((deliveryTotal * 0.90).toFixed(2));
+        if (goods > 0) rows.push({shop_id:shopId,entry_type:"shop_sale",gross_amount:goods,shopkeeper_amount:shopkeeperShare,platform_amount:Number((goods-shopkeeperShare).toFixed(2)),delivery_person_amount:0,delivery_platform_amount:0,source_order_id:data.id,note:"Automatic 97/3 sale split for delivered order"});
+        if (deliveryTotal > 0) rows.push({shop_id:shopId,entry_type:"delivery",gross_amount:deliveryTotal,weight_surcharge_amount:weightSurcharge,shopkeeper_amount:0,platform_amount:0,delivery_person_amount:deliveryPersonShare,delivery_platform_amount:Number((deliveryTotal-deliveryPersonShare).toFixed(2)),source_order_id:data.id,note:"Delivery charge plus weight surcharge; 90/10 split"});
+        if (appFee > 0) rows.push({shop_id:shopId,entry_type:"app_fee",gross_amount:appFee,app_fee_amount:appFee,shopkeeper_amount:0,platform_amount:0,delivery_person_amount:0,delivery_platform_amount:0,source_order_id:data.id,note:"Customer app/platform fee; recorded separately from shop commission"});
+        if (rows.length) {
+          const {error: ledgerError}=await supabase.from("rationsetu_business_entries").upsert(rows,{onConflict:"source_order_id,entry_type",ignoreDuplicates:true});
+          if(ledgerError) throw ledgerError;
         }
-        if (shopId) {
-          const rows = [];
-          const goods = Number(data.item_subtotal || 0), delivery = Number(data.delivery_charge || 0);
-          if (goods > 0) rows.push({shop_id:shopId,entry_type:"shop_sale",gross_amount:goods,shopkeeper_amount:Number((goods*.97).toFixed(2)),platform_amount:Number((goods*.03).toFixed(2)),delivery_person_amount:0,delivery_platform_amount:0,source_order_id:data.id,note:"Automatic ledger for delivered order"});
-          if (delivery > 0) rows.push({shop_id:shopId,entry_type:"delivery",gross_amount:delivery,shopkeeper_amount:0,platform_amount:0,delivery_person_amount:Number((delivery*.90).toFixed(2)),delivery_platform_amount:Number((delivery*.10).toFixed(2)),source_order_id:data.id,note:"Automatic delivery split for delivered order"});
-          if (rows.length) {
-            const {error: ledgerError}=await supabase.from("rationsetu_business_entries").upsert(rows,{onConflict:"source_order_id,entry_type",ignoreDuplicates:true});
-            if(ledgerError) throw ledgerError;
-          }
-          businessLedgerSaved = true;
-        } else businessLedgerSaved = false;
-      } catch(ledgerError) { businessLedgerSaved=false; console.error("Automatic business ledger failed:",ledgerError.message); }
+        businessLedgerSaved = true;
+      } catch(ledgerError) {
+        businessLedgerSaved=false;
+        console.error("Automatic business ledger failed:",ledgerError.message);
+        // Do not leave an order marked Delivered if its financial ledger failed.
+        const {error:rollbackError}=await supabase.from("orders")
+          .update({status:previousOrder.status}).eq("id",data.id).eq("status","Delivered");
+        if(rollbackError) console.error("Order status rollback failed:",rollbackError.message);
+        return res.status(500).json({
+          success:false,
+          code:"BUSINESS_LEDGER_SAVE_FAILED",
+          message:"हिसाब सेव नहीं हुआ, इसलिए ऑर्डर का डिलीवर स्टेटस वापस रखा गया। कृपया हिसाब की SQL migration जाँचें।"
+        });
+      }
     }
 
     const { error: historyError } = await supabase
@@ -1848,12 +1880,20 @@ app.get("/api/admin/business/summary", requireAdmin, async (req, res) => {
     ]);
     if(shopsError)throw shopsError;if(entriesError)throw entriesError;if(settlementsError)throw settlementsError;if(linksError)throw linksError;
     const shopTotals={};
-    for(const shop of shops||[])shopTotals[shop.id]={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
-    const totals={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
-    for(const e of entries||[]){const b=shopTotals[e.shop_id];if(!b)continue;if(e.entry_type==="delivery"){b.deliveryGross+=Number(e.gross_amount||0);b.deliveryPerson+=Number(e.delivery_person_amount||0);b.deliveryPlatform+=Number(e.delivery_platform_amount||0);}else{b.shopGross+=Number(e.gross_amount||0);b.shopkeeper+=Number(e.shopkeeper_amount||0);b.platform+=Number(e.platform_amount||0);}}
+    for(const shop of shops||[])shopTotals[shop.id]={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,platformAdvance:0,appFee:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
+    const totals={shopGross:0,shopkeeper:0,platform:0,platformPaid:0,platformOutstanding:0,platformAdvance:0,appFee:0,deliveryGross:0,deliveryPerson:0,deliveryPlatform:0};
+    for(const e of entries||[]){
+      const b=shopTotals[e.shop_id];if(!b)continue;
+      if(e.entry_type==="delivery"){b.deliveryGross+=Number(e.gross_amount||0);b.deliveryPerson+=Number(e.delivery_person_amount||0);b.deliveryPlatform+=Number(e.delivery_platform_amount||0);}
+      else if(e.entry_type==="app_fee"){b.appFee+=Number(e.app_fee_amount??e.gross_amount??0);}
+      else if(e.entry_type==="shop_sale"){b.shopGross+=Number(e.gross_amount||0);b.shopkeeper+=Number(e.shopkeeper_amount||0);b.platform+=Number(e.platform_amount||0);}
+    }
     for(const p of settlements||[])if(shopTotals[p.shop_id])shopTotals[p.shop_id].platformPaid+=Number(p.amount||0);
-    for(const b of Object.values(shopTotals)){b.platformOutstanding=Math.max(0,Number((b.platform-b.platformPaid).toFixed(2)));for(const k of Object.keys(totals))totals[k]+=b[k];}
-    totals.platformOutstanding=Math.max(0,Number((totals.platform-totals.platformPaid).toFixed(2)));
+    for(const b of Object.values(shopTotals)){
+      b.platformOutstanding=Math.max(0,Number((b.platform-b.platformPaid).toFixed(2)));
+      b.platformAdvance=Math.max(0,Number((b.platformPaid-b.platform).toFixed(2)));
+      for(const k of Object.keys(totals))totals[k]+=b[k];
+    }
     return res.json({success:true,shops:shops||[],entries:entries||[],settlements:settlements||[],orderLinks:orderLinks||[],totals,shopTotals,activeCount:(shops||[]).filter(s=>s.is_active).length,inactiveCount:(shops||[]).filter(s=>!s.is_active).length});
   }catch(error){return res.status(500).json({success:false,message:error.message});}
 });
@@ -1876,8 +1916,25 @@ app.patch("/api/admin/business/orders/:id/shop", requireAdmin, async(req,res)=>{
     const shop_id=String(req.body?.shop_id||"").trim();if(!shop_id)return res.status(400).json({success:false,message:"दुकान चुनना जरूरी है।"});
     const {data:shop,error:shopError}=await supabase.from("rationsetu_business_shops").select("id,is_active").eq("id",shop_id).maybeSingle();
     if(shopError)throw shopError;if(!shop||!shop.is_active)return res.status(400).json({success:false,message:"सक्रिय दुकान चुनें।"});
-    const {data,error}=await supabase.from("rationsetu_business_order_links").upsert({order_id:req.params.id,shop_id},{onConflict:"order_id"}).select().single();
-    if(error)throw error;return res.json({success:true,link:data});
+    const {data,error}=await supabase.from("rationsetu_business_order_links").upsert({order_id:req.params.id,shop_id,assignment_source:"manual"},{onConflict:"order_id"}).select().single();
+    if(error)throw error;
+    // If this is a historical delivered order, move its existing ledger rows with
+    // the verified shop assignment; do not change order totals or customer billing.
+    const {error:ledgerMoveError}=await supabase.from("rationsetu_business_entries")
+      .update({shop_id}).eq("source_order_id",req.params.id);
+    if(ledgerMoveError)throw ledgerMoveError;
+    const {data:order,error:orderError}=await supabase.from("orders").select("*").eq("id",req.params.id).maybeSingle();
+    if(orderError)throw orderError;
+    if(order?.status==="Delivered"){
+      const goods=Number(order.item_subtotal||0),delivery=Number(order.delivery_charge||0),weight=Number(order.weight_surcharge||0),appFee=Number(order.app_fee||0);
+      const deliveryTotal=Number((delivery+weight).toFixed(2)),shopkeeperShare=Number((goods*.97).toFixed(2)),deliveryPersonShare=Number((deliveryTotal*.90).toFixed(2));
+      const rows=[];
+      if(goods>0)rows.push({shop_id,entry_type:"shop_sale",gross_amount:goods,shopkeeper_amount:shopkeeperShare,platform_amount:Number((goods-shopkeeperShare).toFixed(2)),source_order_id:order.id,note:"Rebuilt/verified historical delivered order ledger"});
+      if(deliveryTotal>0)rows.push({shop_id,entry_type:"delivery",gross_amount:deliveryTotal,weight_surcharge_amount:weight,delivery_person_amount:deliveryPersonShare,delivery_platform_amount:Number((deliveryTotal-deliveryPersonShare).toFixed(2)),source_order_id:order.id,note:"Rebuilt/verified delivery plus weight surcharge ledger"});
+      if(appFee>0)rows.push({shop_id,entry_type:"app_fee",gross_amount:appFee,app_fee_amount:appFee,source_order_id:order.id,note:"Rebuilt/verified customer app fee"});
+      if(rows.length){const {error:rebuildError}=await supabase.from("rationsetu_business_entries").upsert(rows,{onConflict:"source_order_id,entry_type",ignoreDuplicates:true});if(rebuildError)throw rebuildError;}
+    }
+    return res.json({success:true,link:data});
   }catch(error){return res.status(500).json({success:false,message:error.message});}
 });
 
@@ -1885,7 +1942,18 @@ app.post("/api/admin/business/settlements", requireAdmin, async(req,res)=>{
   try{
     const shop_id=String(req.body?.shop_id||"").trim(),amount=Number(req.body?.amount),note=String(req.body?.note||"").trim().slice(0,500);
     if(!shop_id||!Number.isFinite(amount)||amount<=0)return res.status(400).json({success:false,message:"दुकान और सही भुगतान राशि जरूरी है।"});
-    const {data,error}=await supabase.from("rationsetu_business_settlements").insert({shop_id,amount,note}).select().single();
+    const [{data:shop,error:shopError},{data:entries,error:entriesError},{data:payments,error:paymentsError}]=await Promise.all([
+      supabase.from("rationsetu_business_shops").select("id").eq("id",shop_id).maybeSingle(),
+      supabase.from("rationsetu_business_entries").select("platform_amount").eq("shop_id",shop_id).eq("entry_type","shop_sale"),
+      supabase.from("rationsetu_business_settlements").select("amount").eq("shop_id",shop_id)
+    ]);
+    if(shopError)throw shopError;if(entriesError)throw entriesError;if(paymentsError)throw paymentsError;
+    if(!shop)return res.status(404).json({success:false,message:"दुकान नहीं मिली।"});
+    const due=Number((entries||[]).reduce((sum,row)=>sum+Number(row.platform_amount||0),0).toFixed(2));
+    const paid=Number((payments||[]).reduce((sum,row)=>sum+Number(row.amount||0),0).toFixed(2));
+    const outstanding=Math.max(0,Number((due-paid).toFixed(2)));
+    if(amount>outstanding+0.001)return res.status(409).json({success:false,message:`यह भुगतान बाकी कमीशन से ज्यादा है। अभी बाकी ₹${outstanding.toFixed(2)} है।`});
+    const {data,error}=await supabase.from("rationsetu_business_settlements").insert({shop_id,amount:Number(amount.toFixed(2)),note}).select().single();
     if(error)throw error;return res.status(201).json({success:true,settlement:data});
   }catch(error){return res.status(500).json({success:false,message:error.message});}
 });
@@ -1939,9 +2007,9 @@ app.post("/api/admin/business/entries", requireAdmin, async (req, res) => {
 
     const isDelivery = entry_type === "delivery";
     const shopkeeper_amount = isDelivery ? 0 : Number((gross_amount * 0.97).toFixed(2));
-    const platform_amount = isDelivery ? 0 : Number((gross_amount * 0.03).toFixed(2));
+    const platform_amount = isDelivery ? 0 : Number((gross_amount - shopkeeper_amount).toFixed(2));
     const delivery_person_amount = isDelivery ? Number((gross_amount * 0.90).toFixed(2)) : 0;
-    const delivery_platform_amount = isDelivery ? Number((gross_amount * 0.10).toFixed(2)) : 0;
+    const delivery_platform_amount = isDelivery ? Number((gross_amount - delivery_person_amount).toFixed(2)) : 0;
 
     const { data, error } = await supabase
       .from("rationsetu_business_entries")

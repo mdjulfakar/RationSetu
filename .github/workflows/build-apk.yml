@@ -13,6 +13,7 @@ on:
       - fix/profile-address-full-form-v234
       - fix/biljeo-complete-update-236
       - fix/biljeo-cart-home-address-only
+      - fix/biljeo-accounting-ledger
 
 jobs:
   build:
