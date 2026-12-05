@@ -1656,11 +1656,15 @@ if (
       };
       refreshAllCustomerOrders();
       const interval = setInterval(refreshAllCustomerOrders, 15000);
+      const appStateSubscription = AppState.addEventListener('change', nextState => {
+        if (nextState === 'active') refreshAllCustomerOrders();
+      });
       return () => {
         active = false;
         clearInterval(interval);
+        appStateSubscription?.remove();
       };
-    }, [screen]);
+    }, [screen, data.orders]);
 
     async function refreshCustomerOrder(order) {
       if (!order.customerOrderToken) {
