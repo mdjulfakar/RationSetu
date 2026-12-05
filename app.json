@@ -2,13 +2,13 @@
   "expo": {
     "name": "BILJEO",
     "slug": "rationsetu",
-    "version": "3.0.0",
+    "version": "3.0.6",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/RationSetu_App_Icon.png",
     "android": {
       "package": "in.rationsetu.app",
-      "versionCode": 3,
+      "versionCode": 9,
       "adaptiveIcon": {
         "foregroundImage": "./assets/RationSetu_App_Icon.png",
         "backgroundColor": "#FFFFFF"
