@@ -1903,7 +1903,13 @@ app.patch("/api/admin/business/orders/:id/shop", requireAdmin, async(req,res)=>{
     const {data:shop,error:shopError}=await supabase.from("rationsetu_business_shops").select("id,is_active").eq("id",shop_id).maybeSingle();
     if(shopError)throw shopError;if(!shop||!shop.is_active)return res.status(400).json({success:false,message:"सक्रिय दुकान चुनें।"});
     const {data,error}=await supabase.from("rationsetu_business_order_links").upsert({order_id:req.params.id,shop_id,assignment_source:"manual"},{onConflict:"order_id"}).select().single();
-    if(error)throw error;return res.json({success:true,link:data});
+    if(error)throw error;
+    // If this is a historical delivered order, move its existing ledger rows with
+    // the verified shop assignment; do not change order totals or customer billing.
+    const {error:ledgerMoveError}=await supabase.from("rationsetu_business_entries")
+      .update({shop_id}).eq("source_order_id",req.params.id);
+    if(ledgerMoveError)throw ledgerMoveError;
+    return res.json({success:true,link:data});
   }catch(error){return res.status(500).json({success:false,message:error.message});}
 });
 
