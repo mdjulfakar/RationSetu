@@ -476,7 +476,7 @@ export default function App() {
   const [adminId, setAdminId] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [adminToken, setAdminToken] = useState('');
-  const [businessData, setBusinessData] = useState({shops: [], entries: [], orderLinks: [], totals: {}, shopTotals: {}, activeCount: 0, inactiveCount: 0});
+  const [businessData, setBusinessData] = useState({shops: [], entries: [], settlements: [], orderLinks: [], totals: {}, shopTotals: {}, activeCount: 0, inactiveCount: 0});
   const [newBusinessShopName, setNewBusinessShopName] = useState('');
   const [newBusinessShopAddress, setNewBusinessShopAddress] = useState('');
   const [businessPaymentDrafts, setBusinessPaymentDrafts] = useState({});
@@ -2030,6 +2030,7 @@ if (
         setBusinessData({
           shops: Array.isArray(result.shops) ? result.shops : [],
           entries: Array.isArray(result.entries) ? result.entries : [],
+          settlements: Array.isArray(result.settlements) ? result.settlements : [],
           orderLinks: Array.isArray(result.orderLinks) ? result.orderLinks : [],
           totals: result.totals || {}, shopTotals: result.shopTotals || {},
           activeCount: Number(result.activeCount || 0), inactiveCount: Number(result.inactiveCount || 0),
@@ -2039,7 +2040,7 @@ if (
       } finally { setBusinessLoading(false); }
     }
     async function openShopManagement() { setScreen('shopManagement'); await loadBusinessSummary(); }
-    async function openAccounting() { setScreen('accounting'); await loadBusinessSummary(); }
+    async function openAccounting() { setScreen('accounting'); await Promise.all([loadBusinessSummary(), loadAdminOrders()]); }
     async function addBusinessShop() {
       if (!newBusinessShopName.trim()) { Alert.alert(language === 'en' ? 'Shop name required' : 'दुकान का नाम जरूरी है'); return; }
       setBusinessLoading(true);
@@ -3328,6 +3329,13 @@ return (
       <Text>{language==='en'?'Delivery persons 90%':'डिलीवरी बॉय 90%'}: {money(businessData.totals.deliveryPerson)}</Text>
       <Text>{language==='en'?'BILJEO delivery 10%':'BILJEO डिलीवरी 10%'}: {money(businessData.totals.deliveryPlatform)}</Text>
     </View>
+    <View style={styles.card}>
+      <Text style={styles.item}>{language==='en'?'Order status overview':'ऑर्डर स्थिति का पूरा सार'}</Text>
+      <Text>{language==='en'?'Orders today':'आज के ऑर्डर'}: {data.orders.filter(order=>order.createdAt && new Date(order.createdAt).toDateString()===new Date().toDateString()).length}</Text>
+      <Text>{language==='en'?'Delivered':'डिलीवर'}: {data.orders.filter(order=>order.status==='Delivered').length}</Text>
+      <Text>{language==='en'?'Cancelled':'रद्द'}: {data.orders.filter(order=>order.status==='Cancelled').length}</Text>
+      <Text>{language==='en'?'Pending / in progress':'बाकी / चल रहे'}: {data.orders.filter(order=>!['Delivered','Cancelled'].includes(order.status)).length}</Text>
+    </View>
     <Text style={styles.title}>{language==='en'?'Shop-wise accounts and payments':'दुकान के हिसाब और जमा भुगतान'}</Text>
     {businessData.shops.map(shop=>{
       const totals=businessData.shopTotals[shop.id]||{};
@@ -3348,13 +3356,31 @@ return (
         {button(language==='en'?'Save payment':'भुगतान जमा करें',()=>recordBusinessPayment(shop),false,businessLoading)}
       </View>;
     })}
+    <Text style={styles.title}>{language==='en'?'Payment history':'दुकानों से मिले भुगतान की पूरी सूची'}</Text>
+    {businessData.settlements.map(payment=><View style={styles.card} key={payment.id}>
+      <Text style={styles.item}>{businessData.shops.find(shop=>shop.id===payment.shop_id)?.name||'दुकान'} · {money(payment.amount)}</Text>
+      <Text>{language==='en'?'Date':'तारीख'}: {payment.entry_date?new Date(payment.entry_date).toLocaleString():payment.paid_at?new Date(payment.paid_at).toLocaleString():'-'}</Text>
+      {payment.note?<Text>{payment.note}</Text>:null}
+    </View>)}
     <Text style={styles.title}>{language==='en'?'All account entries':'हिसाब की सभी एंट्री'}</Text>
     {businessData.entries.map(entry=><View style={styles.card} key={entry.id}>
       <Text style={styles.item}>{entry.entry_type==='delivery'?(language==='en'?'Delivery':'डिलीवरी'):entry.entry_type==='app_fee'?(language==='en'?'App fee':'ऐप फीस'):(language==='en'?'Shop sale':'दुकान बिक्री')} · {money(entry.gross_amount)}</Text>
       <Text>{language==='en'?'Date':'तारीख'}: {entry.entry_date?new Date(entry.entry_date).toLocaleString():'-'}</Text>
+      <Text>{language==='en'?'Shop':'दुकान'}: {businessData.shops.find(shop=>shop.id===entry.shop_id)?.name||'—'}</Text>
+      {entry.source_order_id?<Text>{language==='en'?'Order':'ऑर्डर'}: #{entry.source_order_id}</Text>:null}
+      {entry.note?<Text>{entry.note}</Text>:null}
       {entry.entry_type==='delivery'?<Text>{language==='en'?'Delivery person':'डिलीवरी बॉय'}: {money(entry.delivery_person_amount)} | BILJEO: {money(entry.delivery_platform_amount)}{Number(entry.weight_surcharge_amount||0)>0? ` | ${language==='en'?'Weight surcharge':'वजन शुल्क'}: ${money(entry.weight_surcharge_amount)}`:''}</Text>:entry.entry_type==='app_fee'?<Text>{language==='en'?'BILJEO app fee':'BILJEO ऐप फीस'}: {money(entry.app_fee_amount??entry.gross_amount)}</Text>:<Text>{language==='en'?'Shopkeeper':'दुकानदार'}: {money(entry.shopkeeper_amount)} | BILJEO: {money(entry.platform_amount)}</Text>}
     </View>)}
-    {button(language==='en'?'Refresh accounts':'हिसाब रिफ्रेश करें',()=>loadBusinessSummary(),false,businessLoading)}
+    <Text style={styles.title}>{language==='en'?'Order audit and cancellation reasons':'ऑर्डर रिकॉर्ड और रद्द करने के कारण'}</Text>
+    {data.orders.map(order=><View style={styles.card} key={`account-order-${order.id}`}>
+      <Text style={styles.item}>#{order.id} · {order.customer||'-'} · {statusLabel(order.status)}</Text>
+      <Text>{language==='en'?'Date':'तारीख'}: {order.createdAt||'-'}</Text>
+      <Text>{language==='en'?'Product amount':'सामान की राशि'}: {money(order.itemSubtotal)}</Text>
+      <Text>{language==='en'?'Delivery + weight':'डिलीवरी + वजन'}: {money(Number(order.deliveryCharge||0)+Number(order.weightSurcharge||0))}</Text>
+      <Text>{language==='en'?'App fee':'ऐप फीस'}: {money(order.appFee)}</Text>
+      {order.cancellationReason?<Text>{language==='en'?'Cancellation reason':'रद्द करने का कारण'}: {order.cancellationReason}</Text>:null}
+    </View>)}
+    {button(language==='en'?'Refresh accounts':'हिसाब रिफ्रेश करें',()=>Promise.all([loadBusinessSummary(),loadAdminOrders()]),false,businessLoading)}
     {button(language==='en'?'Back to Admin Panel':'एडमिन पैनल पर वापस जाएँ',()=>setScreen('admin'),true)}
   </ScrollView>
 )}
