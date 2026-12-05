@@ -1,5 +1,4 @@
-
-name: Build RationSetu Release APK
+name: Build BILJEO Release APK
 
 on:
   workflow_dispatch:
@@ -32,16 +31,45 @@ jobs:
       - name: Generate Android Project
         run: npx expo prebuild --platform android --no-install
 
-      - name: Build Release APK
+      - name: Validate app identity and build settings
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const app = JSON.parse(fs.readFileSync('app.json', 'utf8')).expo;
+          if (app.name !== 'BILJEO') throw new Error('Unexpected app name');
+          if (app.android?.package !== 'in.rationsetu.app') throw new Error('Android package ID changed');
+          if (app.android?.versionCode !== 9) throw new Error('Expected versionCode 9');
+          if (app.version !== '3.0.6') throw new Error('Expected version 3.0.6');
+          console.log('Validated:', app.name, app.android.package, app.version, 'versionCode', app.android.versionCode);
+          NODE
+
+      # Match the certificate verified in Build 242. Do not silently accept
+      # a different Android signer; fail the build if the runner signer changes.
+      - name: Build Release APK with the Version 2 compatible signer
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Upload Release APK
+      - name: Verify APK signature and app identity
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          test -n "$AAPT"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/apk-certs.txt"
+          grep -qi 'fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' "$RUNNER_TEMP/apk-certs.txt"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='in.rationsetu.app'" >/dev/null
+          printf '%s\n' "$BADGING" | grep -F "versionCode='9'" >/dev/null
+          echo "APK signature matches Build 242; package and versionCode verified."
+
+      - name: Upload Versioned Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: RationSetu-Release-APK
+          name: BILJEO-v3.0.6-APK
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-
