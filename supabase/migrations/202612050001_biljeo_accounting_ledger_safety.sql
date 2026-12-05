@@ -3,6 +3,9 @@ alter table public.rationsetu_business_entries
   add column if not exists app_fee_amount numeric(12,2) not null default 0;
 
 alter table public.rationsetu_business_entries
+  add column if not exists weight_surcharge_amount numeric(12,2) not null default 0;
+
+alter table public.rationsetu_business_entries
   drop constraint if exists rationsetu_business_entries_entry_type_check;
 
 alter table public.rationsetu_business_entries
