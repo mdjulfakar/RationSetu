@@ -17,7 +17,6 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import {ExpoSpeechRecognitionModule} from 'expo-speech-recognition';
 
 const API_BASE_URL = 'https://rationsetu-service.onrender.com';
 const KEY = 'rationsetu_v1';
@@ -473,89 +472,6 @@ export default function App() {
   const [newOfferImage, setNewOfferImage] = useState(null);
   const [editingOfferId, setEditingOfferId] = useState('');
   const [search, setSearch] = useState('');
-  const [isVoiceSearching, setIsVoiceSearching] = useState(false);
-
-  useEffect(() => {
-    const resultListener = ExpoSpeechRecognitionModule.addListener('result', event => {
-      const transcript = event?.results?.[0]?.transcript;
-      if (transcript) setSearch(String(transcript).trim());
-      if (event?.isFinal) setIsVoiceSearching(false);
-    });
-    const endListener = ExpoSpeechRecognitionModule.addListener('end', () => setIsVoiceSearching(false));
-    const errorListener = ExpoSpeechRecognitionModule.addListener('error', event => {
-      setIsVoiceSearching(false);
-      const detail = event?.message || event?.error || '';
-      Alert.alert(
-        language === 'en' ? 'Voice search unavailable' : 'वॉइस सर्च उपलब्ध नहीं',
-        detail
-          ? String(detail)
-          : (language === 'en' ? 'Speech recognition stopped. Please check the microphone permission and Google speech service.' : 'आवाज़ पहचान बंद हो गई। माइक्रोफोन अनुमति और Google वॉइस सेवा जाँचें।'),
-      );
-    });
-    return () => {
-      resultListener.remove();
-      endListener.remove();
-      errorListener.remove();
-    };
-  }, [language]);
-
-  async function startVoiceSearch() {
-    if (isVoiceSearching) {
-      try {
-        ExpoSpeechRecognitionModule.stop();
-      } catch (_) {}
-      setIsVoiceSearching(false);
-      return;
-    }
-
-    try {
-      const permission = await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert(
-          language === 'en' ? 'Microphone permission required' : 'माइक्रोफोन की अनुमति जरूरी है',
-          language === 'en'
-            ? 'Allow microphone access for BILJEO in Android app settings, then try again.'
-            : 'Android की ऐप सेटिंग्स में BILJEO का माइक्रोफोन चालू करें, फिर दोबारा कोशिश करें।',
-          [
-            {text: language === 'en' ? 'Cancel' : 'रद्द करें', style: 'cancel'},
-            {text: language === 'en' ? 'Open Settings' : 'सेटिंग्स खोलें', onPress: () => Linking.openSettings()},
-          ],
-        );
-        return;
-      }
-
-      const services = ExpoSpeechRecognitionModule.getSpeechRecognitionServices?.() || [];
-      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
-        Alert.alert(
-          language === 'en' ? 'Voice search is not set up' : 'वॉइस सर्च सेटअप नहीं है',
-          services.length
-            ? (language === 'en'
-                ? 'A speech service is installed but is not available. Enable Google voice typing / Speech Recognition in Android settings.'
-                : 'आवाज़ पहचान सेवा मिली है, लेकिन चालू नहीं है। Android सेटिंग्स में Google Voice Typing / Speech Recognition चालू करें।')
-            : (language === 'en'
-                ? 'No speech recognition service was found. Install or enable the Google app / Speech Recognition service, then try again.'
-                : 'फोन में आवाज़ पहचान सेवा नहीं मिली। Google ऐप / Speech Recognition सेवा इंस्टॉल या चालू करें, फिर दोबारा कोशिश करें।'),
-        );
-        return;
-      }
-
-      setIsVoiceSearching(true);
-      ExpoSpeechRecognitionModule.start({
-        lang: language === 'en' ? 'en-IN' : 'hi-IN',
-        interimResults: true,
-        maxAlternatives: 3,
-        continuous: false,
-        androidIntentOptions: {EXTRA_LANGUAGE_MODEL: 'free_form'},
-      });
-    } catch (error) {
-      setIsVoiceSearching(false);
-      Alert.alert(
-        language === 'en' ? 'Voice search error' : 'वॉइस सर्च में समस्या',
-        error?.message || String(error),
-      );
-    }
-  }
-
   const [cancellationOrder, setCancellationOrder] = useState(null);
   const [cancellationReason, setCancellationReason] = useState('');
 
@@ -2202,10 +2118,7 @@ return (
           <Text style={styles.errorText}>{apiError}</Text>
         ) : null}
 
-        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
-          <View style={{flex: 1}}>{field(search, setSearch, t('search'))}</View>
-          {button(isVoiceSearching ? (language === 'en' ? 'Stop listening' : 'सुनना बंद करें') : (language === 'en' ? '🎙 Voice' : '🎙 बोलकर खोजें'), startVoiceSearch, false, false)}
-        </View>
+        {field(search, setSearch, t('search'))}
 
         <Text style={styles.serviceAreaText}>
           {language === 'en'
