@@ -716,6 +716,50 @@ export default function App() {
     );
   }, [cart, cartLoaded]);
 
+  useEffect(() => {
+    if (!cartLoaded || !dataLoaded || !data.products.length) return;
+
+    setCart(previous => {
+      let changed = false;
+      const next = {...previous};
+      const normalizeName = value =>
+        String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+      Object.entries(previous).forEach(([savedId, rawQuantity]) => {
+        const quantity = Number(rawQuantity);
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+          delete next[savedId];
+          changed = true;
+          return;
+        }
+
+        const currentProduct = data.products.find(
+          product => String(product.id) === String(savedId),
+        );
+        if (currentProduct) return;
+
+        const legacyProduct = initialProducts.find(
+          product =>
+            String(product.id) === String(savedId) ||
+            normalizeName(product.name) === normalizeName(savedId),
+        );
+        if (!legacyProduct) return;
+
+        const matchingProduct = data.products.find(
+          product => normalizeName(product.name) === normalizeName(legacyProduct.name),
+        );
+        if (!matchingProduct) return;
+
+        const currentQuantity = Number(next[matchingProduct.id] || 0);
+        next[matchingProduct.id] = Math.max(currentQuantity, quantity);
+        delete next[savedId];
+        changed = true;
+      });
+
+      return changed ? next : previous;
+    });
+  }, [cartLoaded, dataLoaded, data.products]);
+
   const items = useMemo(
     () =>
       data.products.filter(product =>
@@ -1084,76 +1128,236 @@ function changeQuantity(id, difference) {
     }
   }
 
-  async function saveCustomerProfile() {
-    const cleanPhone = profilePhone.replace(/\D/g, '');
-    const cleanAddress = profileAddress.trim();
-    const cleanPin = profilePinCode.replace(/\D/g, '').slice(0, 6);
+  function openPrimaryAddressEditor() {
+    const normalize = value =>
+      String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const homeAddress = savedAddresses.find(item =>
+      normalize(item.address) === normalize(profileAddress) &&
+      String(item.pinCode || '') === String(profilePinCode || ''),
+    );
+    const source = homeAddress || {
+      id: '',
+      label: language === 'en' ? 'Home' : 'घर',
+      address: profileAddress,
+      pinCode: profilePinCode,
+    };
+    const parsed = source.details
+      ? {...source.details}
+      : parseAddressDetails(source);
 
-    if (!profileName.trim()) {
+    setEditingAddressId(homeAddress ? String(homeAddress.id) : '');
+    setAddressDraft({
+      ...parsed,
+      label: source.label || parsed.label || (language === 'en' ? 'Home' : 'घर'),
+      mobile: profilePhone || parsed.mobile || '',
+      pinCode: String(source.pinCode || parsed.pinCode || profilePinCode || ''),
+      customer_lat: source.customer_lat ?? parsed.customer_lat ?? null,
+      customer_lng: source.customer_lng ?? parsed.customer_lng ?? null,
+    });
+    setScreen('customerDetails');
+  }
+
+  function updatePrimaryAddressDraft(key, value) {
+    const addressFields = [
+      'houseFlat', 'streetLocality', 'villageCity', 'postOffice',
+      'district', 'state', 'landmark', 'pinCode',
+    ];
+    setAddressDraft(previous => ({
+      ...previous,
+      [key]: value,
+      ...(addressFields.includes(key)
+        ? {customer_lat: null, customer_lng: null}
+        : {}),
+    }));
+  }
+
+  async function saveCustomerProfile() {
+    const cleanName = profileName.trim();
+    const cleanPhone = String(addressDraft.mobile || profilePhone || '').replace(/\D/g, '').slice(0, 10);
+    const details = {
+      ...addressDraft,
+      label: String(addressDraft.label || '').trim(),
+      mobile: cleanPhone,
+      pinCode: String(addressDraft.pinCode || '').replace(/\D/g, '').slice(0, 6),
+    };
+    const required = [
+      'label', 'mobile', 'houseFlat', 'streetLocality',
+      'villageCity', 'postOffice', 'district', 'state',
+    ];
+    const missing = required.find(key => !String(details[key] || '').trim());
+
+    if (!cleanName) {
       Alert.alert(t('infoIncomplete'), t('fillName'));
       return;
     }
-    if (!/^[0-9]{10}$/.test(cleanPhone)) {
-      Alert.alert(t('wrongMobile'), t('fillMobile'));
+    if (missing || !/^[0-9]{10}$/.test(cleanPhone)) {
+      Alert.alert(
+        language === 'en' ? 'Information incomplete' : 'जानकारी अधूरी',
+        language === 'en'
+          ? 'Enter address label, 10-digit mobile, house/flat, street/locality, village/city, post office, district and state.'
+          : 'पते का नाम, 10 अंकों का मोबाइल, मकान/फ्लैट, गली/मोहल्ला, गांव/शहर, पोस्ट ऑफिस, जिला और राज्य भरें।',
+      );
       return;
     }
-    if (!cleanAddress) {
-      Alert.alert(t('addressIncomplete'), t('fillAddress'));
-      return;
-    }
-    if (!/^[0-9]{6}$/.test(cleanPin)) {
-      Alert.alert(t('pinRequired'), t('pinRequired'));
+    if (!/^[0-9]{6}$/.test(details.pinCode)) {
+      Alert.alert(t('pinRequired'), language === 'en' ? 'Enter a valid 6-digit PIN Code.' : 'सही 6 अंकों का PIN Code भरें।');
       return;
     }
 
-    const normalizedAddress = cleanAddress.toLowerCase().replace(/\s+/g, ' ');
-    const duplicateAddress = savedAddresses.find(item =>
-      item.address.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedAddress &&
-      String(item.pinCode || '') === cleanPin
+    const cleanAddress = addressDetailsText(details);
+    const normalize = value =>
+      String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const normalizedAddress = normalize(cleanAddress);
+    const oldHome = savedAddresses.find(item =>
+      normalize(item.address) === normalize(profileAddress) &&
+      String(item.pinCode || '') === String(profilePinCode || ''),
     );
-    const nextAddresses = duplicateAddress
-      ? savedAddresses
-      : [...savedAddresses, {
-          id: 'home-' + Date.now(),
-          label: language === 'en' ? 'Home' : 'घर',
-          address: cleanAddress,
-          pinCode: cleanPin,
-        }];
-    const nextSelectedAddressId = duplicateAddress?.id || nextAddresses[nextAddresses.length - 1]?.id || 'home';
-    const profile = {
-      name: profileName.trim(),
-      phone: cleanPhone,
-      address: cleanAddress,
-      pinCode: cleanPin,
-      addresses: nextAddresses,
-      selectedAddressId: nextSelectedAddressId,
-    };
+    const duplicate = savedAddresses.find(item =>
+      String(item.id) !== String(oldHome?.id || '') &&
+      normalize(item.address) === normalizedAddress &&
+      String(item.pinCode || '') === details.pinCode,
+    );
+    if (duplicate) {
+      Alert.alert(
+        language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
+        language === 'en'
+          ? 'This same address already exists in your saved addresses. Select it instead of saving a duplicate.'
+          : 'यह पता दूसरे पते में पहले से सेव है। डुप्लिकेट बनाने के बजाय उसी सेव पते को चुनें।',
+      );
+      return;
+    }
 
     try {
-      const serverResult = await saveDeviceAddress(cleanAddress,cleanPin,language === 'en' ? 'Home' : 'घर');
-      const serverAddress = serverResult.address;
-      const finalAddresses = nextAddresses.map(item =>
-        item.address.trim().toLowerCase().replace(/\s+/g,' ') === normalizedAddress && String(item.pinCode || '') === cleanPin
-          ? {...item,id:String(serverAddress.id)} : item);
-      profile.addresses = finalAddresses;
-      profile.selectedAddressId = String(serverAddress.id);
-      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-      setName(profile.name);
-      setPhone(profile.phone);
-      setAddress(profile.address);
-      setPinCode(profile.pinCode);
-      setSavedAddresses(profile.addresses);
-      setSelectedAddressId(profile.selectedAddressId);
-      if (duplicateAddress || serverResult.alreadySaved) {
-        Alert.alert(
-          language === 'en' ? 'Address already saved' : 'पता पहले से सेव है',
-          language === 'en' ? 'This address has already been saved.' : 'यह पता पहले से सेव है।',
-        );
-      } else {
-        Alert.alert(t('success'), language === 'en' ? 'Address saved successfully.' : 'आपका पता सफलतापूर्वक सेव हो गया है।');
+      const addressUnchanged =
+        normalize(profileAddress) === normalizedAddress &&
+        String(profilePinCode || '') === details.pinCode;
+      let location =
+        details.customer_lat != null && details.customer_lng != null
+          ? {customer_lat: Number(details.customer_lat), customer_lng: Number(details.customer_lng)}
+          : null;
+
+      if (!location && addressUnchanged && oldHome?.customer_lat != null && oldHome?.customer_lng != null) {
+        location = {
+          customer_lat: Number(oldHome.customer_lat),
+          customer_lng: Number(oldHome.customer_lng),
+        };
       }
+
+      const gpsKey = 'rationsetu_customer_home_location_v1:' + cleanPhone + ':' + normalizedAddress + ':' + details.pinCode;
+      const legacyGpsKey = 'rationsetu_customer_home_location_v1:' + cleanPhone + ':' + normalizedAddress;
+      if (!location) {
+        const savedGpsText =
+          (await AsyncStorage.getItem(gpsKey)) ||
+          (await AsyncStorage.getItem(legacyGpsKey));
+        if (savedGpsText) {
+          try {
+            const savedGps = JSON.parse(savedGpsText);
+            if (Number.isFinite(Number(savedGps.customer_lat)) && Number.isFinite(Number(savedGps.customer_lng))) {
+              location = {
+                customer_lat: Number(savedGps.customer_lat),
+                customer_lng: Number(savedGps.customer_lng),
+              };
+            }
+          } catch (_) {}
+        }
+      }
+      if (!location) location = await getCustomerLocation();
+
+      let serverAddress;
+      const oldHomeId = String(oldHome?.id || editingAddressId || '');
+      const canUpdateExisting =
+        oldHomeId &&
+        oldHomeId !== 'home' &&
+        !oldHomeId.startsWith('home-');
+
+      if (canUpdateExisting) {
+        const result = await apiRequest('/api/device/addresses/' + encodeURIComponent(oldHomeId), {
+          method: 'PUT',
+          headers: {'x-device-id': deviceId},
+          body: JSON.stringify({
+            address: cleanAddress,
+            pin_code: details.pinCode,
+            label: details.label,
+            ...location,
+          }),
+        });
+        if (!result.success || !result.address) {
+          throw new Error(result.message || 'घर का पता अपडेट नहीं हो पाया।');
+        }
+        serverAddress = result.address;
+      } else {
+        const result = await saveDeviceAddress(cleanAddress, details.pinCode, details.label, location);
+        if (!result.address) throw new Error('घर का पता सेव नहीं हो पाया।');
+        serverAddress = result.address;
+      }
+
+      const savedHome = {
+        id: String(serverAddress.id),
+        label: serverAddress.label || details.label,
+        address: serverAddress.address || cleanAddress,
+        pinCode: String(serverAddress.pin_code || details.pinCode),
+        customer_lat: serverAddress.customer_lat ?? location.customer_lat,
+        customer_lng: serverAddress.customer_lng ?? location.customer_lng,
+        details: {
+          ...details,
+          customer_lat: location.customer_lat,
+          customer_lng: location.customer_lng,
+        },
+      };
+
+      const nextAddresses = oldHome
+        ? savedAddresses.map(item =>
+            String(item.id) === String(oldHome.id) ? savedHome : item,
+          )
+        : savedAddresses.some(item => String(item.id) === savedHome.id)
+          ? savedAddresses.map(item => String(item.id) === savedHome.id ? savedHome : item)
+          : [...savedAddresses, savedHome];
+
+      const currentSelectionStillExists = nextAddresses.some(
+        item => String(item.id) === String(selectedAddressId),
+      );
+      const nextSelectedAddressId = currentSelectionStillExists
+        ? String(selectedAddressId)
+        : savedHome.id;
+
+      const profile = {
+        name: cleanName,
+        phone: cleanPhone,
+        address: cleanAddress,
+        pinCode: details.pinCode,
+        addresses: nextAddresses,
+        selectedAddressId: nextSelectedAddressId,
+      };
+
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      await AsyncStorage.setItem(gpsKey, JSON.stringify(location));
+
+      setProfileName(cleanName);
+      setProfilePhone(cleanPhone);
+      setProfileAddress(cleanAddress);
+      setProfilePinCode(details.pinCode);
+      setName(cleanName);
+      setPhone(cleanPhone);
+      setAddress(cleanAddress);
+      setPinCode(details.pinCode);
+      setSavedAddresses(nextAddresses);
+      setSelectedAddressId(nextSelectedAddressId);
+      setAddressDraft({
+        ...details,
+        customer_lat: location.customer_lat,
+        customer_lng: location.customer_lng,
+      });
+      setEditingAddressId('');
+      setScreen('currentAddress');
+
+      Alert.alert(
+        t('success'),
+        language === 'en'
+          ? 'Home address and its GPS location have been saved successfully.'
+          : 'घर का पूरा पता और उसकी GPS लोकेशन सफलतापूर्वक सेव हो गई।',
+      );
     } catch (error) {
-      Alert.alert(t('updateFailed'), error.message);
+      Alert.alert(t('updateFailed'), error.message || 'घर का पता सेव नहीं हो पाया।');
     }
   }
 
@@ -2564,7 +2768,7 @@ return (
         <Text style={styles.title}>{language === 'en' ? 'Customer Profile' : 'ग्राहक प्रोफाइल'}</Text>
 
         <Text style={styles.title}>{language === 'en' ? 'Account and Personal Information' : 'खाता और व्यक्तिगत जानकारी'}</Text>
-        <TouchableOpacity style={styles.row} onPress={() => setScreen('customerDetails')}><Text style={styles.item}>{language === 'en' ? 'My Personal Information' : 'मेरी व्यक्तिगत जानकारी'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.row} onPress={openPrimaryAddressEditor}><Text style={styles.item}>{language === 'en' ? 'My Personal Information' : 'मेरी व्यक्तिगत जानकारी'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
         <TouchableOpacity style={styles.row} onPress={() => setScreen('currentAddress')}><Text style={styles.item}>{language === 'en' ? 'My Current Address' : 'मेरा वर्तमान पता'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
         <TouchableOpacity style={styles.row} onPress={() => setScreen('addresses')}><Text style={styles.item}>{language === 'en' ? 'My Other Addresses' : 'मेरे दूसरे पते'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
         <TouchableOpacity style={styles.row} onPress={() => { setOrdersReturnScreen('profile'); setScreen('myorders'); }}><Text style={styles.item}>{language === 'en' ? 'My Orders' : 'मेरे ऑर्डर'}</Text><Text style={styles.item}>›</Text></TouchableOpacity>
@@ -2650,135 +2854,108 @@ return (
         {screen === 'currentAddress' && (
           <View style={styles.card}>
             <Text style={styles.item}>{language === 'en' ? 'Protected current delivery address' : 'सुरक्षित वर्तमान डिलीवरी पता'}</Text>
-            <Text>{savedAddresses.find(item => String(item.id) === String(selectedAddressId))?.address || profileAddress || (language === 'en' ? 'No current address saved.' : 'वर्तमान पता सेव नहीं है।')}</Text>
-            <Text style={styles.muted}>PIN: {savedAddresses.find(item => String(item.id) === String(selectedAddressId))?.pinCode || profilePinCode || '-'}</Text>
+            <Text>{profileAddress || (language === 'en' ? 'No home address saved.' : 'घर का पता सेव नहीं है।')}</Text>
+            <Text style={styles.muted}>PIN: {profilePinCode || '-'}</Text>
             <Text style={styles.muted}>{language === 'en' ? 'This current address cannot be deleted from the address list.' : 'इस वर्तमान पते को दूसरे पतों की सूची से डिलीट नहीं किया जा सकता।'}</Text>
-            {button(language === 'en' ? 'Edit Current Address' : 'वर्तमान पता एडिट करें', () => setScreen('customerDetails'), true)}
+            {button(language === 'en' ? 'Edit Current Address' : 'वर्तमान पता एडिट करें', openPrimaryAddressEditor, true)}
             {button(language === 'en' ? 'Manage Other Addresses' : 'दूसरे पते मैनेज करें', () => setScreen('addresses'))}
           </View>
         )}
 
         {screen === 'customerDetails' && (
           <>
-        <Text style={styles.title}>
-          {language === 'en' ? 'Personal Details' : 'व्यक्तिगत जानकारी'}
-        </Text>
-        <Text style={styles.muted}>
-          {language === 'en'
-            ? 'Save your details once. They will be used automatically for future orders.'
-            : 'अपनी जानकारी एक बार सेव करें। आगे के ऑर्डर में यह अपने आप इस्तेमाल होगी।'}
-        </Text>
+            <Text style={styles.title}>
+              {language === 'en' ? 'Personal Details' : 'व्यक्तिगत जानकारी'}
+            </Text>
+            <Text style={styles.muted}>
+              {language === 'en'
+                ? 'Update your name and primary home delivery address.'
+                : 'अपना नाम और पहला/घर का डिलीवरी पता अपडेट करें।'}
+            </Text>
 
-        <Text style={styles.editLabel}>
-          {language === 'en' ? 'Customer Name' : 'ग्राहक का नाम'}
-        </Text>
-        <TextInput
-          value={profileName}
-          onChangeText={setProfileName}
-          placeholder={t('customerName')}
-          style={styles.input}
-        />
+            <Text style={styles.editLabel}>{t('customerName')}</Text>
+            <TextInput
+              value={profileName}
+              onChangeText={setProfileName}
+              placeholder={t('customerName')}
+              style={styles.input}
+            />
 
-        <Text style={styles.editLabel}>
-          {language === 'en' ? 'Mobile Number' : 'मोबाइल नंबर'}
-        </Text>
-        <TextInput
-          value={profilePhone}
-          onChangeText={value =>
-            setProfilePhone(value.replace(/\D/g, '').slice(0, 10))
-          }
-          placeholder={t('mobile')}
-          keyboardType="phone-pad"
-          maxLength={10}
-          style={styles.input}
-        />
+            <Text style={styles.editLabel}>{language === 'en' ? 'Address Name / Label' : 'पते का नाम / लेबल'}</Text>
+            <TextInput
+              value={addressDraft.label}
+              onChangeText={value => updatePrimaryAddressDraft('label', value)}
+              placeholder={language === 'en' ? 'Home' : 'घर'}
+              style={styles.input}
+            />
 
-        <Text style={styles.editLabel}>
-          {language === 'en' ? 'Home Address' : 'घर का पूरा पता'}
-        </Text>
-        <TextInput
-          value={profileAddress}
-          onChangeText={setProfileAddress}
-          placeholder={t('fullAddress')}
-          multiline
-          style={[styles.input, styles.multilineInput]}
-        />
+            <Text style={styles.editLabel}>{t('mobile')}</Text>
+            <TextInput
+              value={addressDraft.mobile}
+              onChangeText={value => {
+                const mobile = value.replace(/\D/g, '').slice(0, 10);
+                setProfilePhone(mobile);
+                updatePrimaryAddressDraft('mobile', mobile);
+              }}
+              placeholder={t('mobile')}
+              keyboardType="phone-pad"
+              maxLength={10}
+              style={styles.input}
+            />
 
-        <Text style={styles.editLabel}>PIN Code</Text>
-        <TextInput
-          value={profilePinCode}
-          onChangeText={value =>
-            setProfilePinCode(value.replace(/\D/g, '').slice(0, 6))
-          }
-          placeholder={t('pinCode')}
-          keyboardType="number-pad"
-          maxLength={6}
-          style={styles.input}
-        />
+            <Text style={styles.editLabel}>{language === 'en' ? 'House / Flat Number' : 'मकान / फ्लैट नंबर'}</Text>
+            <TextInput value={addressDraft.houseFlat} onChangeText={value => updatePrimaryAddressDraft('houseFlat', value)} placeholder={language === 'en' ? 'House / Flat number' : 'मकान / फ्लैट नंबर'} style={styles.input} />
 
-       {button(
-  language === 'en' ? 'Use Current Location' : 'मेरी मौजूदा लोकेशन लें',
-  async () => {
-    try {
-      const cleanPhone = profilePhone.replace(/\D/g, '');
-      const cleanAddress = profileAddress.trim().toLowerCase().replace(/\s+/g, ' ');
+            <Text style={styles.editLabel}>{language === 'en' ? 'Street / Locality' : 'गली / मोहल्ला'}</Text>
+            <TextInput value={addressDraft.streetLocality} onChangeText={value => updatePrimaryAddressDraft('streetLocality', value)} placeholder={language === 'en' ? 'Street / Locality' : 'गली / मोहल्ला'} style={styles.input} />
 
-      if (!/^[0-9]{10}$/.test(cleanPhone) || !cleanAddress) {
-        Alert.alert(
-          language === 'en' ? 'Profile Required' : 'प्रोफाइल जरूरी है',
-          language === 'en'
-            ? 'Enter your 10-digit mobile number and home address first.'
-            : 'पहले अपना 10 अंकों का मोबाइल नंबर और घर का पता भरें।',
-        );
-        return;
-      }
+            <Text style={styles.editLabel}>{language === 'en' ? 'Village / City' : 'गांव / शहर'}</Text>
+            <TextInput value={addressDraft.villageCity} onChangeText={value => updatePrimaryAddressDraft('villageCity', value)} placeholder={language === 'en' ? 'Village / City' : 'गांव / शहर'} style={styles.input} />
 
-      const cleanPin = profilePinCode.replace(/\D/g, '').slice(0, 6);
-      if (!/^[0-9]{6}$/.test(cleanPin)) {
-        Alert.alert(language === 'en' ? 'PIN required' : 'PIN जरूरी है', language === 'en' ? 'Enter a valid 6-digit PIN Code first.' : 'पहले सही 6 अंकों का PIN Code भरें।');
-        return;
-      }
-      const homeLocationKey =
-        `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}:${cleanPin}`;
-      const legacyHomeLocationKey =
-        `rationsetu_customer_home_location_v1:${cleanPhone}:${cleanAddress}`;
-      const existingLocation =
-        (await AsyncStorage.getItem(homeLocationKey)) ||
-        (await AsyncStorage.getItem(legacyHomeLocationKey));
-      if (existingLocation) {
-        if (!(await AsyncStorage.getItem(homeLocationKey))) {
-          await AsyncStorage.setItem(homeLocationKey, existingLocation);
-        }
-        Alert.alert(
-          language === 'en' ? 'Already Saved' : 'पहले से सेव है',
-          language === 'en' ? 'GPS for this address is already saved and will be reused.' : 'इस पते की GPS पहले से सेव है और आगे उसी का इस्तेमाल होगा।',
-        );
-        return;
-      }
-      const location = await getCustomerLocation();
-      await AsyncStorage.setItem(homeLocationKey, JSON.stringify(location));
+            <Text style={styles.editLabel}>{language === 'en' ? 'Post Office' : 'पोस्ट ऑफिस'}</Text>
+            <TextInput value={addressDraft.postOffice} onChangeText={value => updatePrimaryAddressDraft('postOffice', value)} placeholder={language === 'en' ? 'Post Office' : 'पोस्ट ऑफिस'} style={styles.input} />
 
-      Alert.alert(
-        language === 'en' ? 'Location Saved' : 'लोकेशन सेव हो गई',
-        language === 'en'
-          ? 'Your home location has been saved for future orders.'
-          : 'आपके घर की लोकेशन अगले ऑर्डर के लिए सेव हो गई है।',
-      );
-    } catch (error) {
-      Alert.alert(
-        language === 'en' ? 'Location Error' : 'लोकेशन की समस्या',
-        error.message,
-      );
-    }
-  },
-)}                 
+            <Text style={styles.editLabel}>{language === 'en' ? 'District' : 'जिला'}</Text>
+            <TextInput value={addressDraft.district} onChangeText={value => updatePrimaryAddressDraft('district', value)} placeholder={language === 'en' ? 'District' : 'जिला'} style={styles.input} />
 
-        {button(
-          language === 'en' ? 'Save Profile' : 'प्रोफाइल सेव करें',
-          saveCustomerProfile,
-          true,
-        )}
+            <Text style={styles.editLabel}>{language === 'en' ? 'State' : 'राज्य'}</Text>
+            <TextInput value={addressDraft.state} onChangeText={value => updatePrimaryAddressDraft('state', value)} placeholder={language === 'en' ? 'State' : 'राज्य'} style={styles.input} />
 
+            <Text style={styles.editLabel}>{language === 'en' ? 'Landmark (optional)' : 'पहचान की जगह (वैकल्पिक)'}</Text>
+            <TextInput value={addressDraft.landmark} onChangeText={value => updatePrimaryAddressDraft('landmark', value)} placeholder={language === 'en' ? 'Landmark (optional)' : 'पहचान की जगह (वैकल्पिक)'} style={styles.input} />
+
+            <Text style={styles.editLabel}>PIN Code</Text>
+            <TextInput
+              value={addressDraft.pinCode}
+              onChangeText={value => updatePrimaryAddressDraft('pinCode', value.replace(/\D/g, '').slice(0, 6))}
+              placeholder={t('pinCode')}
+              keyboardType="number-pad"
+              maxLength={6}
+              style={styles.input}
+            />
+
+            {button(
+              language === 'en' ? 'Save / Update Home GPS Location' : 'घर की GPS लोकेशन सेव / अपडेट करें',
+              async () => {
+                try {
+                  const location = await getCustomerLocation();
+                  setAddressDraft(previous => ({...previous, ...location}));
+                  Alert.alert(
+                    language === 'en' ? 'GPS captured' : 'GPS मिल गई',
+                    language === 'en' ? 'This GPS will be saved with your home address.' : 'यह GPS आपके घर के पते के साथ सेव होगी।',
+                  );
+                } catch (error) {
+                  Alert.alert(language === 'en' ? 'Location Error' : 'लोकेशन की समस्या', error.message);
+                }
+              },
+            )}
+            <Text style={styles.muted}>
+              {addressDraft.customer_lat != null && addressDraft.customer_lng != null
+                ? (language === 'en' ? 'Home GPS is ready to save.' : 'घर की GPS सेव करने के लिए तैयार है।')
+                : (language === 'en' ? 'Saved GPS will be reused for the same address; a changed address needs a new GPS fix.' : 'उसी पते की सेव GPS दोबारा इस्तेमाल होगी; पता बदलने पर नई GPS लोकेशन ली जाएगी।')}
+            </Text>
+
+            {button(language === 'en' ? 'Save Home Address' : 'घर का पूरा पता सेव करें', saveCustomerProfile, true)}
           </>
         )}
         <View style={styles.dividerLine} />
@@ -3050,7 +3227,14 @@ return (
         </View>
           </>
         )}
-        {button(screen === 'addAddress' ? (language === 'en' ? 'Back to Other Addresses' : 'दूसरे पतों पर वापस जाएँ') : (language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ'), () => setScreen(screen === 'addAddress' ? 'addresses' : 'profile'))}
+        {button(
+          screen === 'addAddress'
+            ? (language === 'en' ? 'Back to Other Addresses' : 'दूसरे पतों पर वापस जाएँ')
+            : screen === 'customerDetails'
+              ? (language === 'en' ? 'Back to Current Address' : 'वर्तमान पते पर वापस जाएँ')
+              : (language === 'en' ? 'Back to Profile' : 'प्रोफाइल पर वापस जाएँ'),
+          () => setScreen(screen === 'addAddress' ? 'addresses' : screen === 'customerDetails' ? 'currentAddress' : 'profile'),
+        )}
       </ScrollView>
     )}
 
